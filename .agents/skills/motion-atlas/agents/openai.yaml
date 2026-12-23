@@ -1,0 +1,5 @@
+interface:
+  display_name: "Motion Atlas"
+  short_description: "逐轮确认前端动效需求并推荐案例"
+  default_prompt: "用 $motion-atlas 帮我逐轮确认前端动效需求并推荐案例。"
+

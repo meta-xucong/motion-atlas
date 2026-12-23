@@ -131,6 +131,10 @@ const staticFiles = new Map([
 ]);
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (req.method === 'GET' && /^\/studio-demo\/?$/.test(url.pathname)) {
+    res.writeHead(308, { Location:'/studio-v2/'+url.search+url.hash });
+    return res.end();
+  }
   if (req.method === 'GET' && url.pathname === '/studio-v2') {
     res.writeHead(308, { Location:'/studio-v2/'+url.search });
     return res.end();
