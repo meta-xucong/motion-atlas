@@ -2,69 +2,145 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10111b">
-  <title>Motion Atlas · 对话选材</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0a09">
+  <title>Motion Atlas · 动效选材工作台</title>
+  <link rel="preload" href="/assets/atlas-song.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/chat.css">
 </head>
 <body>
-  <header class="chat-header">
-    <div class="chat-brand">
-      <div class="chat-logo" aria-hidden="true">
-        <svg viewBox="0 0 40 40" fill="none"><path d="M7 25 20 6l13 19-13 9L7 25Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="m7 25 13-9 13 9M20 6v28M13 20l7 5 7-5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-      </div>
-      <div><strong>Motion Atlas</strong><span>前端动效工作台</span></div>
+  <header class="mast" id="mast">
+    <div class="shell bar">
+      <a class="brand" href="#top" aria-label="Motion Atlas，返回首页">
+        <svg viewBox="4 4 32 32" fill="none" aria-hidden="true"><path d="M7 25 20 6l13 19-13 9L7 25Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="m7 25 13-9 13 9M20 6v28M13 20l7 5 7-5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span>Motion Atlas</span><strong>动效工作台</strong>
+      </a>
+      <nav id="navigation" aria-label="主导航">
+        <a href="#gallery">精选动效</a>
+        <a href="#explore">分类索引</a>
+        <a href="#guide">使用指南</a>
+        <a href="/studio-v2/#work" class="demo-mobile" target="_blank" rel="noopener">官网示例 <i data-icon="ArrowUpRight"></i></a>
+      </nav>
+      <a href="/studio-v2/#work" class="outline demo-link" target="_blank" rel="noopener">官网示例 <i data-icon="ArrowUpRight"></i></a>
+      <a id="resume" class="outline" href="#chat" hidden>继续对话 <i data-icon="ArrowRight"></i></a>
+      <button type="button" id="restart" class="outline" hidden>新对话 <i data-icon="Plus"></i></button>
+      <button type="button" class="round menu" aria-label="打开菜单" aria-controls="navigation" aria-expanded="false" id="menu"><i data-icon="Menu"></i></button>
     </div>
-    <div class="chat-status"><i></i><span id="modeLabel">Codex 需求访谈</span></div>
   </header>
-  <main class="workspace is-empty" id="workspace">
+  <main id="workspace">
     <div id="announcer" class="sr-only" role="status" aria-live="polite"></div>
-    <div class="thread" id="thread">
-      <div class="thread-inner" id="threadInner">
-        <section class="welcome">
-          <div class="welcome-copy">
-            <div class="welcome-kicker"><span></span> MOTION CURATION</div>
-            <h1>为你的页面，<br><em>找到合适的动效。</em></h1>
-            <p>描述设计想法，AI 将逐步确认需求，从六个组件库中推荐匹配案例。</p>
-          </div>
-          <figure class="showcase">
-            <div class="showcase-visual">
-              <div class="showcase-stage" data-preview="rb-aurora" role="group" aria-label="极光动效交互示意"></div>
-              <span class="showcase-title" aria-hidden="true">Aurora</span>
-            </div>
-            <figcaption><span><i class="showcase-dot"></i> 背景动效</span><small>Motion Atlas · 交互示意</small></figcaption>
-          </figure>
-        </section>
-      </div>
-    </div>
-    <div class="composer-wrap">
-      <form class="composer" id="composer">
-        <label for="message" class="sr-only">描述想法或回答问题</label>
-        <textarea id="message" rows="2" maxlength="1500" placeholder="描述页面目标、视觉风格或想要的动效…" autofocus></textarea>
-        <div class="composer-bottom">
-          <span>Enter 发送 · Shift + Enter 换行</span>
-          <div class="composer-actions">
-          <button id="stop" type="button" hidden>停止分析</button>
-          <button id="send" type="submit" aria-label="发送消息" disabled>
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
+    <div id="home">
+      <section class="hero" id="top" aria-label="动效选材">
+        <div id="silk" aria-hidden="true"></div>
+        <div class="shade"></div>
+        <div class="shell intro">
+          <div class="kicker eyebrow">AI Motion Curator</div>
+          <h1>让想法，<br>动起来<span>。</span></h1>
+          <p class="intro-copy">说说你的页面，让 AI 从 <span id="libraryCount">六个组件库</span>中为你匹配动效。</p>
+          <div id="homeDock">
+            <form class="composer" id="composer">
+              <label for="message" class="sr-only">描述想法或回答问题</label>
+              <textarea id="message" rows="1" maxlength="1500" placeholder="描述你的页面、风格或想要的动效…" aria-describedby="inputHelp"></textarea>
+              <div class="composer-bottom">
+                <div class="modes" role="group" aria-label="匹配方式">
+                  <button type="button" id="grill" aria-pressed="true" title="每次回答一个问题，逐步缩小选择范围"><i data-icon="Sparkles"></i>逐步提问</button>
+                  <button type="button" id="direct" aria-pressed="false" title="按当前描述跳过追问，直接给出推荐"><i data-icon="Zap"></i>直接推荐</button>
+                </div>
+                <button id="suggest" type="button" title="试试示例" aria-label="填入示例想法"><i data-icon="Lightbulb"></i></button>
+                <button id="send" type="submit" aria-label="发送消息" title="发送消息" disabled><i data-icon="ArrowUp"></i></button>
+                <button id="stop" type="button" aria-label="停止分析" title="停止分析" hidden><i data-icon="Square"></i></button>
+              </div>
+              <span class="sr-only" id="inputHelp">回车发送，Shift 加回车换行。可切换为直接推荐。</span>
+            </form>
           </div>
         </div>
-      </form>
-      <div class="composer-hint home-hint"><span>例如「为 AI 产品官网找克制、有科技感的首屏动效」</span><span>输入「直接推荐」可跳过提问</span></div>
-      <div class="composer-hint chat-hint"><span>继续描述偏好，或输入「更多」查看下一批</span><span>输入「重新开始」开启新对话</span></div>
+        <div class="shell footline">
+          <a href="#gallery" class="scroll" aria-label="向下浏览精选动效">Scroll <i></i></a>
+          <div class="controls" role="group" aria-label="光影场景">
+            <div class="chapter" aria-live="polite" aria-atomic="true">
+              <span id="sceneName">流金织影</span>
+              <div class="ticks"><span id="sceneNumber">01</span><i></i>03</div>
+            </div>
+            <button type="button" class="round" aria-label="上一幕" title="上一幕（←）" id="prevScene"><i data-icon="ArrowLeft"></i></button>
+            <button type="button" class="round" aria-label="下一幕" title="下一幕（→）" id="nextScene"><i data-icon="ArrowRight"></i></button>
+            <button type="button" class="round pause" aria-label="暂停动效" title="暂停动效" id="pauseScene"><i data-icon="Pause"></i></button>
+          </div>
+        </div>
+      </section>
+      <section id="gallery" class="paper block" aria-labelledby="selectedTitle">
+        <div class="shell">
+          <div class="sectionhead">
+            <div><div class="kicker">Selected Motion</div><h2 id="selectedTitle">精选动效</h2></div>
+            <button class="link" type="button" data-query="浏览全部案例">全部案例 <i data-icon="ArrowUpRight"></i></button>
+          </div>
+          <div class="collection" id="collection"></div>
+        </div>
+      </section>
+      <section id="explore" class="paper block" aria-labelledby="indexTitle">
+        <div class="shell">
+          <div class="sectionhead">
+            <div><div class="kicker">Effect Index</div><h2 id="indexTitle">分类索引</h2></div>
+            <div role="group" aria-label="浏览方式" class="switch">
+              <button type="button" id="byType" aria-pressed="true">按类型</button>
+              <button type="button" id="bySource" aria-pressed="false">按来源</button>
+            </div>
+          </div>
+          <div class="index-grid" id="byTypeList"></div>
+          <div class="index-grid" id="bySourceList" hidden></div>
+        </div>
+      </section>
+      <section class="block guide" id="guide" aria-labelledby="guideTitle">
+        <div class="shell">
+          <div><div class="kicker">How it works</div><h2 id="guideTitle">使用指南</h2></div>
+          <div class="steps">
+            <details name="step" open>
+              <summary><small>01</small>如何描述我的想法？<i data-icon="Plus"></i></summary>
+              <p>说清页面用途和想要的感觉就能开始。选择「逐步提问」，每次回答一个问题。选择「直接推荐」，就按现有描述开始匹配。</p>
+              <button type="button" class="link" id="tryExample">试试示例 <i data-icon="ArrowUpRight"></i></button>
+            </details>
+            <details name="step">
+              <summary><small>02</small>怎样缩小选择范围？<i data-icon="Plus"></i></summary>
+              <p>可以在分类索引中选择类型或来源，也可以输入「浏览全部 React Bits 的背景」。收到推荐后，补充「更克制一些」来调整风格，或输入「更多」查看下一批。</p>
+            </details>
+            <details name="step">
+              <summary><small>03</small>如何查看真实效果？<i data-icon="Plus"></i></summary>
+              <p>放大预览，移动指针或轻触画面体验交互。「原创示意」用于比较动效思路，「本地官方组件」运行已安装的组件。打开「官方案例」能查看原版效果、安装方式和授权。</p>
+              <a class="link" href="/studio-v2/#work" target="_blank" rel="noopener">查看官网示例 <i data-icon="ArrowUpRight"></i></a>
+            </details>
+            <details name="step">
+              <summary><small>04</small>AI 如何匹配案例？<i data-icon="Plus"></i></summary>
+              <p>工作台通过本机的 Codex CLI 将对话和候选目录交给已配置的模型，可能消耗模型用量。模型不可用时会标明「本地匹配」。分类浏览只查询本地目录。</p>
+            </details>
+          </div>
+        </div>
+      </section>
+      <footer class="shell"><span>Motion Atlas <i>/</i> 动效工作台</span><a class="link" href="#top">回到顶部 <i data-icon="ArrowUp"></i></a></footer>
     </div>
-    <section id="homeGuide" class="home-guide" aria-label="案例类型指南"></section>
+    <section id="conversation" class="paper" aria-label="选材对话" hidden>
+      <div class="thread" id="thread" tabindex="0" aria-label="对话记录">
+        <div class="shell" id="threadInner"></div>
+      </div>
+      <div id="chatDock"></div>
+    </section>
   </main>
-  <dialog id="previewDialog" class="preview-dialog" aria-labelledby="previewTitle">
-    <div class="preview-dialog-header">
+  <dialog id="previewDialog" aria-labelledby="previewTitle">
+    <div class="dialog-header">
       <div><span id="previewSource"></span><h2 id="previewTitle"></h2></div>
-      <button id="closePreview" type="button" aria-label="关闭预览">×</button>
+      <button type="button" class="round" id="closePreview" aria-label="关闭预览"><i data-icon="X"></i></button>
     </div>
-    <div id="expandedPreview" class="expanded-preview" data-size="large"></div>
-    <div class="preview-dialog-footer"><p id="previewDescription"></p>
-      <a id="previewLink" target="_blank" rel="noopener noreferrer">查看官方案例 ↗</a></div>
+    <div class="dialog-stage"><div id="expandedPreview" data-size="large"></div></div>
+    <div class="dialog-footer">
+      <p id="previewDescription"></p>
+      <div class="dialog-actions">
+        <div class="controls" id="caseControls">
+          <button id="prevCase" class="round" type="button" aria-label="上一个案例"><i data-icon="ArrowLeft"></i></button>
+          <span id="casePosition"></span>
+          <button id="nextCase" class="round" type="button" aria-label="下一个案例"><i data-icon="ArrowRight"></i></button>
+        </div>
+        <a id="previewLink" class="outline" target="_blank" rel="noopener noreferrer">官方案例 <i data-icon="ArrowUpRight"></i></a>
+      </div>
+    </div>
   </dialog>
   <script type="module" src="/chat.js"></script>
 </body>
