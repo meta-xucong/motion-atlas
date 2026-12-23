@@ -1,0 +1,1265 @@
+[
+  {
+    "id": "rb-aurora",
+    "name": "Aurora",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "柔和极光在画面中流动，形成层叠的彩色光带。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Aurora",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/aurora"
+  },
+  {
+    "id": "rb-beams",
+    "name": "Beams",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "带有光泽的光束在暗色背景中起伏。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Beams",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/beams"
+  },
+  {
+    "id": "rb-blur-text",
+    "name": "Blur Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字从模糊状态逐段变得清晰。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Blur Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/blur-text"
+  },
+  {
+    "id": "rb-border-glow",
+    "name": "Border Glow",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "card",
+    "description": "卡片边缘的渐变光晕随指针位置变化。",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Border Glow",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/components/border-glow"
+  },
+  {
+    "id": "rb-circular-text",
+    "name": "Circular Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字沿圆形轨道持续旋转。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Circular Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/circular-text"
+  },
+  {
+    "id": "rb-click-spark",
+    "name": "Click Spark",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "micro",
+    "description": "点击区域时在指针位置迸发火花。",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Click Spark",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/animations/click-spark"
+  },
+  {
+    "id": "rb-count-up",
+    "name": "Count Up",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "数字从初始值平滑增长到目标值。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Count Up",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/count-up"
+  },
+  {
+    "id": "rb-counter",
+    "name": "Counter",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "micro",
+    "description": "数字位以滚动方式变化。",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Counter",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/components/counter"
+  },
+  {
+    "id": "rb-curved-loop",
+    "name": "Curved Loop",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "弧形文字沿曲线路径循环移动。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Curved Loop",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/curved-loop"
+  },
+  {
+    "id": "rb-decrypted-text",
+    "name": "Decrypted Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "随机字符逐步解码成目标文字。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Decrypted Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/decrypted-text"
+  },
+  {
+    "id": "rb-dot-grid",
+    "name": "Dot Grid",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "规则点阵组成带有运动反馈的背景。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Dot Grid",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/dot-grid"
+  },
+  {
+    "id": "rb-echo-text",
+    "name": "Echo Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字产生重复的回声残影。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Echo Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/echo-text"
+  },
+  {
+    "id": "rb-floating-lines",
+    "name": "Floating Lines",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "细线在背景中以波浪形浮动。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Floating Lines",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/floating-lines"
+  },
+  {
+    "id": "rb-fold-text",
+    "name": "Fold Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字分段折叠并展开入场。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Fold Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/fold-text"
+  },
+  {
+    "id": "rb-fuzzy-text",
+    "name": "Fuzzy Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字边缘产生抖动和模糊质感。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Fuzzy Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/fuzzy-text"
+  },
+  {
+    "id": "rb-galaxy",
+    "name": "Galaxy",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "星点和星云构成流动的宇宙背景。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Galaxy",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/galaxy"
+  },
+  {
+    "id": "rb-glare-hover",
+    "name": "Glare Hover",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "micro",
+    "description": "悬停时卡片表面出现扫过的反光。",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Glare Hover",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/animations/glare-hover"
+  },
+  {
+    "id": "rb-glitch-text",
+    "name": "Glitch Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字带有错位和闪烁的故障风格。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Glitch Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/glitch-text"
+  },
+  {
+    "id": "rb-gradient-text",
+    "name": "Gradient Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "渐变色沿着文字表面流动。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Gradient Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/gradient-text"
+  },
+  {
+    "id": "rb-gradient-waves",
+    "name": "Gradient Waves",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "多层渐变波纹在背景中缓慢运动。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Gradient Waves",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/gradient-waves"
+  },
+  {
+    "id": "rb-grid-scan",
+    "name": "Grid Scan",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "网格背景出现扫描式光带。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Grid Scan",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/grid-scan"
+  },
+  {
+    "id": "rb-light-rays",
+    "name": "Light Rays",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "放射状光束从画面一侧照入。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Light Rays",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/light-rays"
+  },
+  {
+    "id": "rb-lightning",
+    "name": "Lightning",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "闪电形光线在背景中闪动。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Lightning",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/lightning"
+  },
+  {
+    "id": "rb-magnet",
+    "name": "Magnet",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "micro",
+    "description": "元素靠近指针时产生磁吸与弹性归位。",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Magnet",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/animations/magnet"
+  },
+  {
+    "id": "rb-orb",
+    "name": "Orb",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "发光球体在深色空间中流动变化。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Orb",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/orb"
+  },
+  {
+    "id": "rb-pixel-card",
+    "name": "Pixel Card",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "card",
+    "description": "像素块在卡片表面出现并消散。",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Pixel Card",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/components/pixel-card"
+  },
+  {
+    "id": "rb-pixel-snow",
+    "name": "Pixel Snow",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "细小像素颗粒如雪花般飘动。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Pixel Snow",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/pixel-snow"
+  },
+  {
+    "id": "rb-plasma",
+    "name": "Plasma",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "流动的等离子纹理形成彩色背景。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Plasma",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/plasma"
+  },
+  {
+    "id": "rb-rotating-text",
+    "name": "Rotating Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "关键词依次旋转切换。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Rotating Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/rotating-text"
+  },
+  {
+    "id": "rb-shiny-text",
+    "name": "Shiny Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "一道高光不断扫过文字表面。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Shiny Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/shiny-text"
+  },
+  {
+    "id": "rb-shuffle",
+    "name": "Shuffle",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字字符快速打乱后重新排列。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Shuffle",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/shuffle"
+  },
+  {
+    "id": "rb-silk",
+    "name": "Silk",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "丝绸般柔滑的褶皱和光影在背景中变化。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Silk",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/silk"
+  },
+  {
+    "id": "rb-soft-aurora",
+    "name": "Soft Aurora",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "柔和朦胧的极光色彩缓慢流动。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Soft Aurora",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/soft-aurora"
+  },
+  {
+    "id": "rb-split-text",
+    "name": "Split Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字按字符分段依次入场。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Split Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/split-text"
+  },
+  {
+    "id": "rb-spotlight-card",
+    "name": "Spotlight Card",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "card",
+    "description": "卡片表面出现跟随指针的聚光效果。",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Spotlight Card",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/components/spotlight-card"
+  },
+  {
+    "id": "rb-star-border",
+    "name": "Star Border",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "micro",
+    "description": "卡片边框周围有流动的星光渐变。",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Star Border",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/animations/star-border"
+  },
+  {
+    "id": "rb-stroke-text",
+    "name": "Stroke Text",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "描边文字以线条绘制的方式呈现。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Stroke Text",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/stroke-text"
+  },
+  {
+    "id": "rb-text-pressure",
+    "name": "Text Pressure",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字笔画随指针位置发生压缩和拉伸。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Text Pressure",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/text-pressure"
+  },
+  {
+    "id": "rb-text-type",
+    "name": "Text Type",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "文字像打字一样逐字出现并切换。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Text Type",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/text-type"
+  },
+  {
+    "id": "rb-true-focus",
+    "name": "True Focus",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "text",
+    "description": "焦点框依次移动并突出显示文字。",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "True Focus",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/text-animations/true-focus"
+  },
+  {
+    "id": "rb-waves",
+    "name": "Waves",
+    "source": "React Bits",
+    "sourceId": "rb",
+    "category": "background",
+    "description": "起伏的线条形成动态波浪背景。",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Waves",
+      "React Bits"
+    ],
+    "url": "https://www.reactbits.dev/backgrounds/waves"
+  },
+  {
+    "id": "ac-3d-card",
+    "name": "3d Card",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "card",
+    "description": "卡片悬停时产生透视层次",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "3d Card",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/3d-card-effect"
+  },
+  {
+    "id": "ac-aurora-background",
+    "name": "Aurora Background",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "background",
+    "description": "流动的极光背景",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Aurora Background",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/aurora-background"
+  },
+  {
+    "id": "ac-background-beams",
+    "name": "Background Beams",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "background",
+    "description": "交错光束背景",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Background Beams",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/background-beams"
+  },
+  {
+    "id": "ac-card-hover-effect",
+    "name": "Card Hover Effect",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "card",
+    "description": "卡片悬停高亮",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Card Hover Effect",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/card-hover-effect"
+  },
+  {
+    "id": "ac-lamp",
+    "name": "Lamp",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "hero",
+    "description": "聚光灯照亮首屏标题",
+    "tags": [
+      "首屏",
+      "品牌",
+      "落地页",
+      "Lamp",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/lamp-effect"
+  },
+  {
+    "id": "ac-magnetic-button",
+    "name": "Magnetic Button",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "micro",
+    "description": "磁吸按钮反馈",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Magnetic Button",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/magnetic-button"
+  },
+  {
+    "id": "ac-moving-border",
+    "name": "Moving Border",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "micro",
+    "description": "沿按钮边缘移动的光效",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Moving Border",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/moving-border"
+  },
+  {
+    "id": "ac-spotlight",
+    "name": "Spotlight",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "hero",
+    "description": "舞台聚光灯效果",
+    "tags": [
+      "首屏",
+      "品牌",
+      "落地页",
+      "Spotlight",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/spotlight"
+  },
+  {
+    "id": "ac-text-generate-effect",
+    "name": "Text Generate Effect",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "text",
+    "description": "逐词呈现文本",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Text Generate Effect",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/text-generate-effect"
+  },
+  {
+    "id": "ac-tracing-beam",
+    "name": "Tracing Beam",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "hero",
+    "description": "沿内容路径移动的光束",
+    "tags": [
+      "首屏",
+      "品牌",
+      "落地页",
+      "Tracing Beam",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/tracing-beam"
+  },
+  {
+    "id": "ac-wobble-card",
+    "name": "Wobble Card",
+    "source": "Aceternity UI",
+    "sourceId": "ac",
+    "category": "card",
+    "description": "跟随指针倾斜的卡片",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Wobble Card",
+      "Aceternity UI"
+    ],
+    "url": "https://ui.aceternity.com/components/wobble-card"
+  },
+  {
+    "id": "cu-cosmic-button",
+    "name": "Cosmic Button",
+    "source": "Cult UI",
+    "sourceId": "cu",
+    "category": "micro",
+    "description": "发光渐变边框按钮",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Cosmic Button",
+      "Cult UI"
+    ],
+    "url": "https://www.cult-ui.com/docs/components/cosmic-button"
+  },
+  {
+    "id": "cu-direction-aware-tabs",
+    "name": "Direction Aware Tabs",
+    "source": "Cult UI",
+    "sourceId": "cu",
+    "category": "micro",
+    "description": "按切换方向滑动的标签页",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Direction Aware Tabs",
+      "Cult UI"
+    ],
+    "url": "https://www.cult-ui.com/docs/components/direction-aware-tabs"
+  },
+  {
+    "id": "cu-distorted-glass",
+    "name": "Distorted Glass",
+    "source": "Cult UI",
+    "sourceId": "cu",
+    "category": "background",
+    "description": "扭曲玻璃折射效果",
+    "tags": [
+      "背景",
+      "氛围",
+      "首屏",
+      "Distorted Glass",
+      "Cult UI"
+    ],
+    "url": "https://www.cult-ui.com/docs/components/distorted-glass"
+  },
+  {
+    "id": "cu-dock",
+    "name": "Dock",
+    "source": "Cult UI",
+    "sourceId": "cu",
+    "category": "micro",
+    "description": "随指针放大的桌面导航",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Dock",
+      "Cult UI"
+    ],
+    "url": "https://www.cult-ui.com/docs/components/dock"
+  },
+  {
+    "id": "cu-expandable",
+    "name": "Expandable",
+    "source": "Cult UI",
+    "sourceId": "cu",
+    "category": "card",
+    "description": "卡片展开与收起",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Expandable",
+      "Cult UI"
+    ],
+    "url": "https://www.cult-ui.com/docs/components/expandable"
+  },
+  {
+    "id": "mp-animated-background",
+    "name": "Animated Background",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "micro",
+    "description": "选项之间的滑动高亮",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Animated Background",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/animated-background"
+  },
+  {
+    "id": "mp-animated-number",
+    "name": "Animated Number",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "micro",
+    "description": "动态数字变化",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Animated Number",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/animated-number"
+  },
+  {
+    "id": "mp-border-trail",
+    "name": "Border Trail",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "card",
+    "description": "沿边框移动的光点",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Border Trail",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/border-trail"
+  },
+  {
+    "id": "mp-disclosure",
+    "name": "Disclosure",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "micro",
+    "description": "展开与折叠过渡",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Disclosure",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/disclosure"
+  },
+  {
+    "id": "mp-dock",
+    "name": "Dock",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "micro",
+    "description": "随指针放大的导航栏",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Dock",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/dock"
+  },
+  {
+    "id": "mp-glow-effect",
+    "name": "Glow Effect",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "card",
+    "description": "局部发光边框",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Glow Effect",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/glow-effect"
+  },
+  {
+    "id": "mp-in-view",
+    "name": "In View",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "hero",
+    "description": "元素进入视口的过渡",
+    "tags": [
+      "首屏",
+      "品牌",
+      "落地页",
+      "In View",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/in-view"
+  },
+  {
+    "id": "mp-magnetic",
+    "name": "Magnetic",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "micro",
+    "description": "按钮随指针移动并弹性归位",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Magnetic",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/magnetic"
+  },
+  {
+    "id": "mp-scroll-progress",
+    "name": "Scroll Progress",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "hero",
+    "description": "滚动进度指示",
+    "tags": [
+      "首屏",
+      "品牌",
+      "落地页",
+      "Scroll Progress",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/scroll-progress"
+  },
+  {
+    "id": "mp-sliding-number",
+    "name": "Sliding Number",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "micro",
+    "description": "数字滚动切换",
+    "tags": [
+      "微交互",
+      "交互",
+      "按钮",
+      "Sliding Number",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/sliding-number"
+  },
+  {
+    "id": "mp-spotlight",
+    "name": "Spotlight",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "card",
+    "description": "指针跟随聚光卡片",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Spotlight",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/spotlight"
+  },
+  {
+    "id": "mp-text-effect",
+    "name": "Text Effect",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "text",
+    "description": "文字按字、词或行过渡",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Text Effect",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/text-effect"
+  },
+  {
+    "id": "mp-text-roll",
+    "name": "Text Roll",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "text",
+    "description": "文字翻滚切换",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Text Roll",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/text-roll"
+  },
+  {
+    "id": "mp-text-scramble",
+    "name": "Text Scramble",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "text",
+    "description": "字符扰动后恢复",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Text Scramble",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/text-scramble"
+  },
+  {
+    "id": "mp-text-shimmer",
+    "name": "Text Shimmer",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "text",
+    "description": "文字表面流动高光",
+    "tags": [
+      "文字",
+      "标题",
+      "排版",
+      "Text Shimmer",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/text-shimmer"
+  },
+  {
+    "id": "mp-tilt",
+    "name": "Tilt",
+    "source": "Motion Primitives",
+    "sourceId": "mp",
+    "category": "card",
+    "description": "指针驱动的卡片透视",
+    "tags": [
+      "卡片",
+      "展示",
+      "悬停",
+      "Tilt",
+      "Motion Primitives"
+    ],
+    "url": "https://motion-primitives.com/docs/tilt"
+  },
+  {
+    "id": "au-dialog",
+    "name": "Radix Dialog",
+    "source": "Animate UI",
+    "sourceId": "au",
+    "category": "micro",
+    "type": "dialog",
+    "description": "为 Radix 弹窗添加进入和退出过渡。",
+    "tags": [
+      "弹窗",
+      "对话框",
+      "过渡",
+      "表单"
+    ],
+    "url": "https://animate-ui.com/docs/primitives/radix-ui/dialog",
+    "hue": 265
+  },
+  {
+    "id": "au-accordion",
+    "name": "Radix Accordion",
+    "source": "Animate UI",
+    "sourceId": "au",
+    "category": "micro",
+    "type": "accordion",
+    "description": "折叠内容平滑展开，适合常见问题。",
+    "tags": [
+      "折叠",
+      "FAQ",
+      "列表",
+      "表单"
+    ],
+    "url": "https://animate-ui.com/docs/primitives/radix-ui/accordion",
+    "hue": 245
+  },
+  {
+    "id": "au-tabs",
+    "name": "Radix Tabs",
+    "source": "Animate UI",
+    "sourceId": "au",
+    "category": "micro",
+    "type": "tabs",
+    "description": "选项卡内容和指示器具有自然过渡。",
+    "tags": [
+      "选项卡",
+      "导航",
+      "切换"
+    ],
+    "url": "https://animate-ui.com/docs/primitives/radix-ui/tabs",
+    "hue": 255
+  },
+  {
+    "id": "ld-border-beam",
+    "name": "Border Beam",
+    "source": "Libraries.dev",
+    "sourceId": "ld",
+    "category": "ai",
+    "description": "彩色光束沿输入框或卡片边缘移动，提示处理状态。",
+    "tags": [
+      "AI",
+      "边框",
+      "输入框",
+      "加载"
+    ],
+    "url": "https://libraries.dev/beam"
+  },
+  {
+    "id": "ld-thinking-orbs",
+    "name": "Thinking Orbs",
+    "source": "Libraries.dev",
+    "sourceId": "ld",
+    "category": "ai",
+    "description": "动态光球表达 AI 思考与处理状态。",
+    "tags": [
+      "AI",
+      "思考",
+      "加载",
+      "聊天"
+    ],
+    "url": "https://libraries.dev/orbs"
+  },
+  {
+    "id": "ld-liquid-gooey",
+    "name": "Gooey",
+    "source": "Libraries.dev",
+    "sourceId": "ld",
+    "category": "micro",
+    "description": "相邻元素像液体一样融合和分离，适合展开菜单。",
+    "tags": [
+      "液态",
+      "菜单",
+      "按钮",
+      "融合"
+    ],
+    "url": "https://libraries.dev/gooey"
+  }
+]

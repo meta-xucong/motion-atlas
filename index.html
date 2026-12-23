@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10111b">
+  <title>Motion Atlas · 对话选材</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/chat.css">
+</head>
+<body>
+  <header class="chat-header">
+    <div class="chat-brand">
+      <div class="chat-logo" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none"><path d="M7 25 20 6l13 19-13 9L7 25Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="m7 25 13-9 13 9M20 6v28M13 20l7 5 7-5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      </div>
+      <div><strong>Motion Atlas</strong><span>前端动效工作台</span></div>
+    </div>
+    <div class="chat-status"><i></i><span id="modeLabel">Codex 需求访谈</span></div>
+  </header>
+  <main class="workspace is-empty" id="workspace">
+    <div id="announcer" class="sr-only" role="status" aria-live="polite"></div>
+    <div class="thread" id="thread">
+      <div class="thread-inner" id="threadInner">
+        <section class="welcome">
+          <div class="welcome-copy">
+            <div class="welcome-kicker"><span></span> MOTION CURATION</div>
+            <h1>为你的页面，<br><em>找到合适的动效。</em></h1>
+            <p>描述设计想法，AI 将逐步确认需求，从六个组件库中推荐匹配案例。</p>
+          </div>
+          <figure class="showcase">
+            <div class="showcase-visual">
+              <div class="showcase-stage" data-preview="rb-aurora" role="group" aria-label="极光动效交互示意"></div>
+              <span class="showcase-title" aria-hidden="true">Aurora</span>
+            </div>
+            <figcaption><span><i class="showcase-dot"></i> 背景动效</span><small>Motion Atlas · 交互示意</small></figcaption>
+          </figure>
+        </section>
+      </div>
+    </div>
+    <div class="composer-wrap">
+      <form class="composer" id="composer">
+        <label for="message" class="sr-only">描述想法或回答问题</label>
+        <textarea id="message" rows="2" maxlength="1500" placeholder="描述页面目标、视觉风格或想要的动效…" autofocus></textarea>
+        <div class="composer-bottom">
+          <span>Enter 发送 · Shift + Enter 换行</span>
+          <div class="composer-actions">
+          <button id="stop" type="button" hidden>停止分析</button>
+          <button id="send" type="submit" aria-label="发送消息" disabled>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          </div>
+        </div>
+      </form>
+      <div class="composer-hint home-hint"><span>例如「为 AI 产品官网找克制、有科技感的首屏动效」</span><span>输入「直接推荐」可跳过提问</span></div>
+      <div class="composer-hint chat-hint"><span>继续描述偏好，或输入「更多」查看下一批</span><span>输入「重新开始」开启新对话</span></div>
+    </div>
+    <section id="homeGuide" class="home-guide" aria-label="案例类型指南"></section>
+  </main>
+  <dialog id="previewDialog" class="preview-dialog" aria-labelledby="previewTitle">
+    <div class="preview-dialog-header">
+      <div><span id="previewSource"></span><h2 id="previewTitle"></h2></div>
+      <button id="closePreview" type="button" aria-label="关闭预览">×</button>
+    </div>
+    <div id="expandedPreview" class="expanded-preview" data-size="large"></div>
+    <div class="preview-dialog-footer"><p id="previewDescription"></p>
+      <a id="previewLink" target="_blank" rel="noopener noreferrer">查看官方案例 ↗</a></div>
+  </dialog>
+  <script type="module" src="/chat.js"></script>
+</body>
+</html>

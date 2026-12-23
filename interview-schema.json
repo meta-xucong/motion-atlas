@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "phase": { "type": "string", "enum": ["ask", "recommend"] },
+    "focus": { "type": "string", "enum": ["scene", "style", "stack", "motion", "none"] },
+    "question": { "type": "string" },
+    "options": { "type": "array", "items": { "type": "string" } },
+    "summary": { "type": "string" },
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "reason": { "type": "string" },
+          "placement": { "type": "string" },
+          "tradeoff": { "type": "string" }
+        },
+        "required": ["id", "reason", "placement", "tradeoff"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["phase", "focus", "question", "options", "summary", "matches"],
+  "additionalProperties": false
+}
