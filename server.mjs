@@ -128,6 +128,12 @@ const staticFiles = new Map([
   ['/resources.json', ['resources.json', 'application/json; charset=utf-8']],
   ['/resource-search.mjs', ['resource-search.mjs', 'text/javascript; charset=utf-8']],
   ['/assets/preview.js', ['public/assets/preview.js', 'text/javascript; charset=utf-8']],
+  ['/assets/studies.js', ['public/assets/studies.js', 'text/javascript; charset=utf-8']],
+  ['/assets/loom.js', ['studio-v2/loom.js', 'text/javascript; charset=utf-8']],
+  ['/assets/atlas-song.woff2', ['public/assets/atlas-song.woff2', 'font/woff2']],
+  ['/assets/icons.svg', ['public/assets/icons.svg', 'image/svg+xml']],
+  ['/assets/gallery.js', ['public/assets/gallery.js', 'text/javascript; charset=utf-8']],
+  ['/assets/results.js', ['public/assets/results.js', 'text/javascript; charset=utf-8']],
 ]);
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -214,10 +220,12 @@ export const server = http.createServer(async (req, res) => {
     const more=/更多|下一批|再来|继续推荐|换一批/.test(last);
     const pool=searchResources(catalog,query).filter(x=>!browse && more ? !shown.has(x.id) : true);
     if(browse) {
+      // For directory browsing, lead with playable examples within the selected scope.
+      pool.sort((a,b)=>Number(b.preview)-Number(a.preview));
       const offset=explicitBrowse ? 0 : previous.nextOffset;
       const page=pool.slice(offset,offset+20), nextOffset=offset+page.length;
       return json(res,200,{phase:'recommend',mode:'browse',focus:'none',question:'',options:[],
-        browseQuery:query,nextOffset,
+        browseQuery:query,nextOffset,total:pool.length,
         summary:page.length ? '符合条件的公开案例共 '+pool.length+' 个，当前展示 '+(offset+1)+'–'+nextOffset+' 个。'+(nextOffset<pool.length?'输入「更多」继续。':'已展示完毕。') : '当前条件下没有更多案例。',
         matches:page.map(x=>({id:x.id,reason:x.description,placement:'参见官方文档的使用示例',tradeoff:''}))});
     }
