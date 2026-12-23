@@ -131,6 +131,21 @@ const staticFiles = new Map([
 ]);
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (req.method === 'GET' && url.pathname === '/api/local-previews') {
+    try {
+      const manifest = JSON.parse(await readFile(path.join(root,'.local-motion','build','manifest.json'),'utf8'));
+      return json(res,200,{ids:Array.isArray(manifest.ids) ? manifest.ids.filter(id=>catalog.some(x=>x.id===id)) : []});
+    } catch { return json(res,200,{ids:[]}); }
+  }
+  if (req.method === 'GET' && ['/local-motion/preview.js','/local-motion/preview.css'].includes(url.pathname)) {
+    const name=path.basename(url.pathname);
+    try {
+      const body=await readFile(path.join(root,'.local-motion','build',name));
+      res.writeHead(200,{'Content-Type':name.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8',
+        'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+      return res.end(body);
+    } catch { res.writeHead(404); return res.end(); }
+  }
   if (req.method === 'GET' && /^\/studio-demo\/?$/.test(url.pathname)) {
     res.writeHead(308, { Location:'/studio-v2/'+url.search+url.hash });
     return res.end();

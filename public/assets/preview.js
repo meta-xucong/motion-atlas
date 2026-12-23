@@ -5,10 +5,13 @@ let catalog;
 const data=fetch('/resources.json').then(r=>r.json()).then(d=>{
   catalog=new Map(d.items.map(x=>[x.id,x]));
 }).catch(()=>{catalog=new Map()});
+const localIds=new Set(await fetch('/api/local-previews').then(r=>r.json()).then(x=>x.ids).catch(()=>[]));
+export const getPreviewMode=id=>localIds.has(id)?'local':'illustration';
+let localRuntime;
 const hash=s=>Array.from(s).reduce((v,c)=>(v*31+c.charCodeAt(0))>>>0,7);
 const tau=Math.PI*2;
 const css=':host{display:block;width:100%;height:100%;position:relative;overflow:hidden;background:#101322}canvas{display:block;width:100%;height:100%}button{position:absolute;bottom:8px;right:8px;background:#141729d9;color:#e9e9ff;border:1px solid #ffffff40;border-radius:20px;font:11px system-ui;padding:4px 9px;cursor:pointer}button:focus-visible{outline:2px solid white}';
-function mount(host){
+function mountIllustration(host){
   const shadow=host.shadowRoot||host.attachShadow({mode:'open'});
   shadow.innerHTML='<style>'+css+'</style><canvas aria-hidden="true"></canvas><button type="button">暂停</button>';
   const canvas=shadow.querySelector('canvas'), ctx=canvas.getContext('2d'), button=shadow.querySelector('button');
@@ -97,6 +100,31 @@ function mount(host){
   document.addEventListener('visibilitychange',sync,opt);
   const ro=new ResizeObserver(resize);ro.observe(host);resize();sync();
   return {visibility(v){visible=v;sync()},dispose(){cancelAnimationFrame(frame);ro.disconnect();events.abort();shadow.innerHTML=''}};
+}
+function mount(host){
+  if(!localIds.has(host.dataset.preview))return mountIllustration(host);
+  const shadow=host.shadowRoot||host.attachShadow({mode:'open'});
+  shadow.innerHTML='<style>:host{display:block;width:100%;height:100%;overflow:hidden;color:#eeeaff;font:600 24px system-ui}.local-stage{width:100%;height:100%;position:relative;overflow:hidden;display:grid;place-items:center}.atlas-sample-card{padding:20px 32px}</style><link rel="stylesheet" href="/local-motion/preview.css"><div class="local-stage"></div>';
+  const stage=shadow.querySelector('.local-stage');
+  let dispose,dead=false,fallback;
+  function fail(){
+    if(dead||fallback)return;
+    dispose?.();dispose=null;
+    fallback=mountIllustration(host);
+    const notice=document.createElement('span');
+    notice.textContent='组件加载失败 · 原创示意';
+    notice.style.cssText='position:absolute;top:8px;left:8px;background:#141729e8;color:#e9e9ff;border-radius:12px;padding:4px 8px;font:11px system-ui;pointer-events:none';
+    shadow.append(notice);
+  }
+  localRuntime ||= import('/local-motion/preview.js');
+  localRuntime.then(runtime=>{
+    if(dead)return;
+    dispose=runtime.mount(stage,host.dataset.preview,()=>queueMicrotask(fail));
+  }).catch(fail);
+  return {
+    visibility(v){fallback?.visibility(v)},
+    dispose(){dead=true;dispose?.();fallback?.dispose();shadow.innerHTML=''}
+  };
 }
 const observer=new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries){

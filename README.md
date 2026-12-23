@@ -15,6 +15,14 @@ npm start
 
 点击案例的放大按钮查看交互示意，点击官方链接查看原组件。升级版官网演示位于 http://127.0.0.1:4174/studio-v2/ ，含实时光影、作品画廊、短片和合作简报。独立 HTML 位于 `public/studio-v2/Refract-Studio.html`，可直接用浏览器打开。
 
+## 让 Codex 配置官方高保真预览
+
+在 Codex 中打开仓库并发送
+
+> 按 AGENTS.md 安装和部署 Motion Atlas，自动配置允许本地使用的官方高保真预览，启动工作台并验证效果。
+
+根目录的 [AGENTS.md](AGENTS.md) 提供部署指令。Codex 会优先自动安装 React Bits 预览，并根据其他来源的官方文档配置可用案例。公开仓库继续提供原创交互示意，下载的组件仅保存在被 Git 忽略的本地目录。安装需要网络，部分案例可能需要授权或手动适配。详见 [本地高保真预览](docs/local-previews.md)。
+
 ## 在 Codex 中使用 Grill 问答
 
 仓库的 `.agents/skills/motion-atlas/SKILL.md` 已随项目提供。在 Codex 中打开仓库，使用 `$motion-atlas`，或直接说「用 Motion Atlas 帮我 grill 一下这个页面的动效需求」。

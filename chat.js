@@ -1,5 +1,5 @@
 import { icon, esc, color, licenses } from './ui-kit.js';
-import { mountPreviews, disposePreviews } from '/assets/preview.js';
+import { mountPreviews, disposePreviews, getPreviewMode } from '/assets/preview.js';
 import { types } from './resource-search.mjs';
 
 const $ = id => document.getElementById(id);
@@ -35,14 +35,15 @@ function transcript() {
 function resultCard(match) {
   const item = catalog.find(x => x.id === match.id);
   if (!item) return '';
-  const visual=item.preview
+  const local=getPreviewMode(item.id)==='local';
+  const visual=(item.preview||local)
     ? '<div class="preview-wrap"><div class="live-preview" data-preview="'+esc(item.id)+'" role="group" aria-label="'+esc(item.name)+' 交互示意"></div>'+
       '<button class="expand-preview" type="button" data-expand="'+esc(item.id)+'" aria-label="放大 '+esc(item.name)+' 预览" title="放大预览">'+icon('expand')+'</button></div>'
     : '<a class="official-preview" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">'+
       icon('external')+'<strong>在官网查看动效</strong><span>此案例暂无本地预览</span></a>';
   return '<article class="result-card">'+visual+
     '<div class="result-content"><div class="result-source"><i class="source-dot" style="--source:'+color(item.sourceId)+'"></i>'+
-    esc(item.source)+' <span class="live-label '+(item.preview?'':'docs-label')+'">'+(item.preview?'实时预览':'公开文档')+'</span></div><h3>'+esc(item.name)+'</h3><p class="match-reason">'+esc(match.reason)+'</p>'+
+    esc(item.source)+' <span class="live-label '+(item.preview||local?'':'docs-label')+'">'+(local?'本地官方组件':item.preview?'原创示意':'公开文档')+'</span></div><h3>'+esc(item.name)+'</h3><p class="match-reason">'+esc(match.reason)+'</p>'+
     '<div class="type-tags">'+item.types.slice(0,4).map(t=>'<span>'+esc(types[t]?.[0] || t)+'</span>').join('')+'</div>'+
     (match.placement?'<p class="detail-line"><b>适用位置</b> '+esc(match.placement)+'</p>':'')+
     (match.tradeoff?'<p class="detail-line"><b>注意</b> '+esc(match.tradeoff)+'</p>':'')+
@@ -64,7 +65,7 @@ function turnHTML(turn, index) {
     body = '<div class="answer-heading"><h2>'+(r.mode==='browse'?'目录案例':'匹配案例')+'</h2><span>'+r.matches.length+' 个案例</span></div>'+
       '<p class="response-summary">'+esc(r.summary)+'</p>'+
       '<div class="result-grid">'+r.matches.map(resultCard).join('')+'</div>'+
-      '<p class="result-note">交互示意由 Motion Atlas 原创实现。点击官方案例查看准确效果与接入说明。输入「更多」查看下一批。</p>';
+      '<p class="result-note">标记「本地官方组件」的案例运行本机安装的组件，其余预览为原创示意。点击官方案例查看接入说明。输入「更多」查看下一批。</p>';
   }
   const name = !r ? '工作台提示' : r?.mode === 'browse' ? '公开目录 · 按类型与来源浏览' : r?.mode === 'quick' ? '本地初选 · Codex 精排中' :
     r?.mode === 'local' ? '本地辅助 · Codex 暂不可用' : 'Codex 选材顾问';
@@ -158,7 +159,7 @@ function openPreview(id){
   const item=catalog.find(x=>x.id===id);
   if(!item)return;
   $('previewTitle').textContent=item.name;
-  $('previewSource').textContent=item.source+' · 原创交互示意';
+  $('previewSource').textContent=item.source+' · '+(getPreviewMode(id)==='local'?'本地官方组件':'原创交互示意');
   $('previewDescription').textContent=item.description;
   $('previewLink').href=item.url;
   $('expandedPreview').dataset.preview=item.id;
@@ -186,7 +187,7 @@ try {
   const index=await res.json();
   catalog=index.items;
   const requested=new URLSearchParams(location.search).get('case');
-  if(requested && catalog.some(x=>x.id===requested && x.preview))openPreview(requested);
+  if(requested && catalog.some(x=>x.id===requested && (x.preview||getPreviewMode(x.id)==='local')))openPreview(requested);
   const typeGuide=Object.entries(types).map(([id,[label]])=>{
     const count=catalog.filter(x=>x.types.includes(id)).length;
     return count ? '<span class="guide-tag">'+esc(label)+' <small>'+count+'</small></span>' : '';
