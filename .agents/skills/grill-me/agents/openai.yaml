@@ -1,0 +1,4 @@
+interface:
+  display_name: "Grill Me"
+  short_description: "用逐题对话厘清任何任务的目标、取舍和验收条件，汇总后再确认"
+  default_prompt: "请用 $grill-me 和我逐题梳理这个想法，整理成一份可确认的需求单。"

@@ -25,7 +25,13 @@ if (-not $task.Result) { exit 1 }
 
 export function draftUri(id,message){
   if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)||!message)throw new Error('无效草稿');
-  return 'codex://threads/'+id.toLowerCase()+'?prompt='+encodeURIComponent(message.toWellFormed());
+  // The rich-text composer parses Markdown on prefill. Protect the one-line
+  // JSON from unescaping quotes and turning the rest of a row into a URL.
+  // Keep the clipboard, preview and direct queue payload byte-for-byte intact.
+  const prompt=message.toWellFormed().split('\n').map(line=>
+    line.startsWith('{')&&line.endsWith('}')?'```json\n'+line+'\n```':line
+  ).join('\n');
+  return 'codex://threads/'+id.toLowerCase()+'?prompt='+encodeURIComponent(prompt);
 }
 
 export async function openDraft(id,message){

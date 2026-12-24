@@ -125,6 +125,29 @@ body:has(dialog[open]) { overflow: hidden }
 .question-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 16px; font-size: 13px; color: var(--muted) }
 .question-footer button { font-size: 13px; color: var(--ink) }
 
+.composer .modes[hidden],#sendBody [hidden],.brief-actions button[hidden] { display:none }
+.composer-bottom:has(.modes[hidden]),.question-footer:has(>button:only-child) { justify-content:flex-end }
+.option-list em { margin-left:10px; font-size:12px; color:var(--copper); font-style:normal; white-space:nowrap }
+.pick-reason { display:block; font-size:13px; color:var(--muted); margin-top:5px; line-height:1.6 }
+.project-brief { padding-bottom:24px; overflow-wrap:anywhere }
+.project-brief h2 { font:500 clamp(26px,2.5vw,42px)/1.4 var(--serif); text-wrap:pretty }
+.project-brief .understanding { margin:12px 0 22px }
+.project-brief section { display:grid; grid-template-columns:100px 1fr; gap:12px; border-top:1px solid var(--rule); padding:17px 0 }
+.project-brief h3 { font-size:14px; line-height:1.85; color:var(--copper) }
+.project-brief ul { list-style:none; margin:0; padding:0; font-size:15px; line-height:1.8 }
+.project-brief li+li { margin-top:6px }
+.brief-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px 22px; padding-top:18px; border-top:1px solid var(--rule) }
+.brief-actions button { font-size:14px; min-height:40px }
+.brief-primary { display:inline-flex; align-items:center; gap:10px; background:var(--ink); color:var(--cream); border-radius:50px; padding:12px 20px }
+.brief-primary:hover { background:var(--copper) }
+.copy-brief { width:100%; min-height:140px; margin-top:15px }
+#sendDialog.brief-handoff #sendGoal { height:min(42svh,390px); max-height:none; line-height:1.7 }
+@media(max-width:580px){
+  .project-brief section { grid-template-columns:1fr; gap:6px; padding:14px 0 }
+  .brief-actions { gap:8px 16px }
+  .brief-primary { padding:10px 14px }
+}
+
 /* Result gallery and the separate text index retain their original rank. */
 .result-top,.result-source,.card-footer,.dialog-header,.dialog-actions {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;

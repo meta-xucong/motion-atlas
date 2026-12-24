@@ -118,7 +118,7 @@ test('manual action opens only the verified composer with the exact encoded sele
     thread,now:()=>time,target:async()=>({name:'测试会话'}),queue:()=>assert.fail('must not queue'),
     fill:async(id,message)=>{calls.push(draftUri(id,message));return {opened:true}}
   });
-  const payload={example:'magic',ids:['magic'],mode:'fill',goal:'中文 + 100% & # ?path=else / 标题 🎨'};
+  const payload={example:'magic',ids:['magic'],mode:'fill',goal:'中文 + 100% & # ?path=else / 标题 🎨 "引号" C:\\demo **粗体** ```'};
   const draft=await service.prepare(payload);
   const request={key:draft.key,mode:'send',thread:'other',message:'other'};
   const results=await Promise.all([service.prefill(request),service.prefill(request)]);
@@ -128,7 +128,14 @@ test('manual action opens only the verified composer with the exact encoded sele
   assert.equal(uri.protocol,'codex:');
   assert.equal(uri.hostname,'threads');
   assert.equal(uri.pathname,'/'+thread);
-  assert.deepEqual([...uri.searchParams],[['prompt',draft.message]]);
+  assert.deepEqual([...uri.searchParams.keys()],['prompt']);
+  const prompt=uri.searchParams.get('prompt');
+  const block=/^```json\n([^\n]+)\n```$/m;
+  assert.match(prompt,block);
+  assert.equal(JSON.parse(prompt.match(block)[1]).需求,payload.goal);
+  assert.equal(prompt.replace(block,'$1'),draft.message);
+  assert.equal(draft.message.split('\n').length,4);
+  assert.equal(new URL(draftUri(thread,'只有文字')).searchParams.get('prompt'),'只有文字');
   assert.equal(uri.hash,'');
   assert.throws(()=>draftUri('new?prompt=bad','test'));
   await assert.rejects(service.send(request),{status:409});
