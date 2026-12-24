@@ -35,7 +35,7 @@ export function mount(host,shadow,item,prefix,notify,record){
   }else{
     video=document.createElement('video');
     video.muted=video.autoplay=video.loop=video.playsInline=true;
-    on(video,'error',fail);on(video,'loadeddata',()=>notify('reel'));
+    on(video,'error',fail);on(video,'loadeddata',()=>notify(record.mode==='adapted'?'adapted':'reel'));
     video.src=src;shadow.append(video);
     const control=document.createElement('button');
     control.type='button';control.textContent='暂停';

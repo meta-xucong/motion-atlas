@@ -4,10 +4,79 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {argumentsFor,items,plan,recipe,root,sources,hash} from './scripts/preview-sync/plan.mjs';
+import {argumentsFor,countBy,items,plan,recipe,root,sources,hash} from './scripts/preview-sync/plan.mjs';
 import {installed,save,validFile} from './scripts/preview-sync/storage.mjs';
-import {permitted,selector,crop,inFrame} from './scripts/preview-sync/capture.mjs';
+import {permitted,selector,crop,inFrame,captureProxy} from './scripts/preview-sync/capture.mjs';
 import {signature,measure} from './scripts/preview-sync/verify.mjs';
+import {actionFor,framing} from './scripts/preview-sync/gestures.mjs';
+import {difference} from './scripts/preview-sync/record.mjs';
+
+test('the public demo browser respects HTTPS proxy settings without copying login details',()=>{
+  assert.equal(captureProxy({}),undefined);
+  assert.deepEqual(captureProxy({https_proxy:'http://127.0.0.1:8080',no_proxy:'a.example, b.example'}),{
+    server:'http://127.0.0.1:8080',bypass:'localhost,127.0.0.1,a.example,b.example'
+  });
+  assert.equal(captureProxy({HTTPS_PROXY:'https://gateway.example',NO_PROXY:'*'}),undefined);
+  for(const raw of ['invalid','file:///local','http://user:secret@gateway.example','https://gateway.example/?token=example'])
+    assert.equal(captureProxy({HTTPS_PROXY:raw}),undefined);
+});
+
+test('a normal fresh installation starts with the same 77 cases as the recovery command',()=>{
+  const options=argumentsFor(['--recovery']);
+  const rows=plan(options);
+  const ids=rows.map(row=>row.item.id);
+  assert.equal(new Set(ids).size,77);
+  assert.deepEqual(plan({limit:77}).map(row=>row.item.id),ids);
+  assert.deepEqual(countBy(rows,r=>r.item.sourceId),{rb:1,au:43,recharts:8,tailwind:1,magic:24});
+  assert.equal(rows.filter(r=>actionFor(r.item.id)&&r.action!=='page'&&!r.rule.static).length,73);
+  assert.deepEqual(rows.filter(r=>r.action==='page'&&!r.rule.static).map(r=>r.item.id).sort(),
+    ['magic-android','magic-code-comparison','magic-iphone']);
+  assert.deepEqual(rows.filter(r=>r.rule.static).map(r=>r.item.id),['magic-avatar-circles']);
+  assert.equal(plan(argumentsFor(['--recovery','--sources','magic'])).length,24);
+  assert.throws(()=>plan(argumentsFor(['--recovery','--ids','rb-aurora'])),/筛选范围为空/);
+  const audit=plan(argumentsFor(['--audit','--recovery']));
+  assert.equal(audit.length,77);
+  assert(audit.every(r=>r.action==='missing'));
+});
+
+test('a normal install adds omitted recordings and leaves protected or verified previews intact',()=>{
+  const cases=plan({recovery:true});
+  const existing=Object.fromEntries(cases.map(({item,version,rule})=>[item.id,{
+    version,intact:true,mode:rule.static?'reference':rule.kind==='page'?'reel':'adapted'
+  }]));
+  assert(plan({recovery:true},existing).every(row=>row.action==='keep'));
+  existing['magic-cool-mode'].mode='native';
+  existing['rb-click-spark']={mode:'local',protected:true};
+  assert(plan({recovery:true,'no-capture':true},existing).every(row=>row.action==='keep'));
+  const next=plan({recovery:true},existing).filter(row=>row.action!=='keep');
+  assert.deepEqual(next.map(row=>row.item.id),['magic-cool-mode']);
+  assert.equal(next[0].action,'source');
+  assert.equal(plan({limit:1},existing)[0].item.id,'magic-cool-mode');
+});
+
+test('recovery uses explicit actions and actual demo variants, keeping static avatars separate',()=>{
+  const rows=new Map(plan({}).map(x=>[x.item.id,x]));
+  assert.equal(actionFor('au-primitives-base-ui-slider'),'slider');
+  assert.equal(actionFor('au-primitives-react-aria-context-menu'),'context');
+  assert.equal(actionFor('magic-cool-mode'),'particles');
+  assert.equal(actionFor('rb-nonexistent'),undefined);
+  assert.equal(rows.get('magic-avatar-circles').rule.static,true);
+  for(const id of ['magic-android','magic-iphone','magic-code-comparison'])assert.equal(rows.get(id).action,'page');
+  assert.match(rows.get('magic-dotted-map').rule.entry[0],/demo-3/);
+  assert.match(rows.get('magic-dot-pattern').rule.entry[0],/glow/);
+  assert.match(rows.get('magic-icon-cloud').rule.entry[0],/demo-3/);
+  for(const [id,size] of [['magic-cool-mode',[780,490]],['au-primitives-animate-ui-icon-button',[650,410]],
+    ['magic-kinetic-text',[730,314]],['au-icon-lucide-signal-zero',[288,222]]]){
+    const {x,y,width,height}=framing(id,size);
+    assert(x>=0&&y>=0&&x+width<=size[0]&&y+height<=size[1]);
+  }
+});
+test('full colour comparison catches equal-luminance motion and rejects noise and resizes',()=>{
+  const a={width:1,height:1,data:[200,0,0,255]};
+  assert.equal(difference(a,{...a,data:[0,100,0,255]}),1);
+  assert.equal(difference(a,{...a,data:[199,2,0,255]}),0);
+  assert.throws(()=>difference(a,{...a,width:2}));
+});
 
 test('the full plan includes every catalog source, including items without a preview flag',()=>{
   const rows=plan({});
@@ -64,7 +133,15 @@ test('resume checks private asset integrity, nested chunks, missing styles and l
   write('p-style.css','body{}');assert(!installed(entry,dir).one.intact);
   write('p-chunk-LAZY.js','export default 1');
   assert(installed(entry,dir).one.intact);
+  const film='p-'+hash('clip').slice(0,32)+'.webm';
+  write(film,'clip');
+  const replay={one:{mode:'adapted',file:film,live:{mode:'native',file:name,size:[400,240]}}};
+  assert(installed(replay,dir).one.intact);
+  const flagged=installed({one:{...replay.one,retry:true}},dir).one;
+  assert(!flagged.intact&&!flagged.damaged);
   write(name,'corrupt');
+  assert(!installed(replay,dir).one.intact);
+  assert(installed(replay,dir).one.damaged);
   assert(!installed(entry,dir).one.intact);
   const real=path.join(dir,'real','public');
   save(path.join(real,'catalog.json'),{modes:{one:'film'}});

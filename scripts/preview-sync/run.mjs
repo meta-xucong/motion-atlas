@@ -1,13 +1,16 @@
 import path from 'node:path';
 import {argumentsFor,countBy,plan,sources,work} from './plan.mjs';
-import {bootstrap,installed,indexFile,json,lock,message,parallel,save} from './storage.mjs';
+import {bootstrap,installed,indexFile,json,lock,message,parallel,retry,save} from './storage.mjs';
 import {browserTools,inspector} from './verify.mjs';
 import {buildComponents} from './native.mjs';
 import {capture} from './capture.mjs';
+import {actionFor,isRecovery} from './gestures.mjs';
+import {recordComponent} from './record.mjs';
 
 const help=[
   'npm run setup:local -- [--dry-run] [--sources rb,au] [--ids rb-aurora] [--limit 20]',
   '  --audit       只验收已有预览，不下载案例',
+  '  --recovery    仅处理本轮补录的 76 段动效和 1 项静态参考',
   '  --refresh     更新工具管理的预览，保留原有定制内容',
   '  --no-capture  仅构建官方组件和库，不录制网页',
   '  --jobs 2      同时处理的官网页数，最多 4',
@@ -23,7 +26,7 @@ async function main(){
   const counts=countBy(rows,r=>r.action);
   console.log('目录范围 '+rows.length+' 项',counts);
   if(options['dry-run']){
-    const details=Object.keys(sources).map(source=>({source,...countBy(rows.filter(r=>r.item.sourceId===source),r=>r.action)}));
+    const details=Object.keys(sources).map(sourceId=>({sourceId,...countBy(rows.filter(r=>r.item.sourceId===sourceId),r=>r.action)}));
     console.table(details.filter(row=>Object.keys(row).length>1));
     if(options.ids||rows.length<=30)for(const r of rows)console.log(r.item.id,r.action,r.rule.skip||r.rule.view||'');
     return;
@@ -37,23 +40,34 @@ async function main(){
     report.entries[id]={source:sourceId,url,status,reason,...data};
   };
   function checkpoint(){
-    report.counts=countBy(Object.values(report.entries),r=>r.status);
-    report.pending=rows.length-Object.keys(report.entries).length;
+    const entries=Object.values(report.entries);
+    report.counts=countBy(entries,r=>r.status);
+    report.modes=countBy(entries.filter(r=>r.mode),r=>r.mode);
+    report.pending=rows.length-entries.length;
     save(reportFile,report);
+  }
+  function finish(){
+    report.finished=new Date().toISOString();
+    checkpoint();
+    const {review,skipped,verified,installed}=report.counts;
+    if((!verified&&!installed&&review)||(options.recovery&&(review||report.pending||options.audit&&skipped)))process.exitCode=2;
+    console.log('结果',report.counts,'预览模式',report.modes,'待处理',report.pending,'报告',reportFile);
   }
   const todo=rows.filter(row=>{
     if(row.action==='keep')set(row,'kept',row.previous.protected?'已有本机适配':'缓存有效',{mode:row.previous.mode});
+    else if(options.audit&&row.previous?.damaged)set(row,'review','实录或组件文件不完整，请重新运行补齐命令');
     else if(['skip','missing'].includes(row.action))set(row,'skipped',row.rule.skip||(options.audit?'尚未安装':'已关闭官网实录'));
     else return true;
     return false;
   });
   checkpoint();
-  if(!todo.length){console.log('无需下载。',report.counts,reportFile);return}
+  if(!todo.length){finish();return}
   let runtime,check;
   const waiting=new Map(),reasons=new Map();
   const issue=(row,why)=>{
     const id=row.item.id;
-    if(!options.audit&&!options['no-capture']&&row.rule.kind!=='page'&&!id.startsWith('au-icon-')&&!['sonner','tailwind'].includes(row.item.sourceId)){
+    // Generic page gestures cannot verify the specific action or provide the live version.
+    if(!options.audit&&!options['no-capture']&&!actionFor(id)&&row.rule.kind!=='page'&&!id.startsWith('au-icon-')&&!['sonner','tailwind'].includes(row.item.sourceId)){
       waiting.set(id,row);reasons.set(id,why);
     }else set(row,'review',why);
   };
@@ -63,7 +77,8 @@ async function main(){
     for(const {row,record,issue:problem,fingerprint,changed} of results){
       const {id}=row.item;
       const owner=signatureOwners.get(fingerprint);
-      const failure=problem||(owner&&owner!==id?'画面疑似重复 '+owner:'');
+      const missingRecording=options.audit&&options.recovery&&!row.previous?.protected&&actionFor(id)&&row.previous?.mode!=='adapted';
+      const failure=problem||(missingRecording?'缺少组件实录':owner&&owner!==id?'画面疑似重复 '+owner:'');
       if(failure){
         if(options.audit&&index[id]&&!row.previous?.protected)index[id].retry=true;
         if(allowCapture)issue(row,failure);
@@ -71,7 +86,11 @@ async function main(){
         continue;
       }
       signatureOwners.set(fingerprint,id);
-      if(options.audit&&index[id]&&!row.previous?.protected)delete index[id].retry;
+      if(options.audit&&index[id]&&!row.previous?.protected){
+        delete index[id].retry;
+        index[id].fingerprint=fingerprint;
+        index[id].checked=new Date().toISOString();
+      }
       if(!options.audit)index[id]={...record,version:row.version,fingerprint,checked:new Date().toISOString()};
       set(row,options.audit?'verified':'installed','',{mode:record?.mode||row.previous.mode,changed,componentIssue:reasons.get(id)});
     }
@@ -79,12 +98,12 @@ async function main(){
     checkpoint();
     console.log('已处理 '+(rows.length-report.pending)+' / '+rows.length+' · 需复查 '+(report.counts.review||0));
   };
-  try{
-    await bootstrap();
-    runtime=await browserTools(!options.audit&&!options['no-capture']);
-    check=await inspector(runtime.browser);
-    for(const row of todo)if(row.action==='page')waiting.set(row.item.id,row);
-    const build=todo.filter(r=>r.action!=='page');
+  // Use the same small bundles for targeted installs and a full first-time setup.
+  // Save their results before processing the large icon sets and site queue.
+  const processBatch=async rowsToInstall=>{
+    waiting.clear();
+    for(const row of rowsToInstall)if(row.action==='page')waiting.set(row.item.id,row);
+    const build=rowsToInstall.filter(r=>r.action!=='page');
     for(const source of new Set(build.map(r=>r.item.sourceId))){
       const group=build.filter(r=>r.item.sourceId===source);
       console.log((options.audit?'验收 ':'构建 ')+source+' · '+group.length);
@@ -95,7 +114,25 @@ async function main(){
         for(const row of group)issue(row,message(error));
         console.warn(source,message(error));checkpoint();continue;
       }
-      for(let i=0;i<records.length;i+=9)await accept(records.slice(i,i+9),true);
+      for(let i=0;i<records.length;i+=9){
+        const batch=records.slice(i,i+9);
+        if(!options.audit&&!options['no-capture']){
+          await parallel(batch,Math.min(options.jobs,2),async entry=>{
+            const {row,record}=entry;
+            if(!actionFor(row.item.id)||row.rule.static)return;
+            try{
+              if(!runtime.encoder)throw Error('未找到 FFmpeg');
+              entry.record=await retry(()=>recordComponent(row,record,runtime,check.base),options.attempts);
+            }catch(error){
+              // Keep an existing preview and retry on the next run. Do not count it as recorded.
+              entry.failed=true;
+              set(row,'review','组件实录未完成 '+message(error));
+            }
+          });
+        }
+        await accept(batch.filter(entry=>!entry.failed),true);
+        if(batch.some(entry=>entry.failed))checkpoint();
+      }
     }
     const queue=[...waiting.values()];
     if(queue.length)console.log('准备检查公开演示 '+queue.length+' 项');
@@ -108,14 +145,27 @@ async function main(){
       await accept(group,false);
       checkpoint();
     }
-    report.finished=new Date().toISOString();
-    if(!report.counts.verified&&!report.counts.installed&&report.counts.review)process.exitCode=2;
+  };
+  const progress=setInterval(()=>console.log('正在处理 · 已完成 '+(rows.length-report.pending)+' / '+rows.length+
+    ' · 已用 '+Math.floor((Date.now()-Date.parse(report.started))/1000)+' 秒'),60000);
+  progress.unref();
+  try{
+    await bootstrap();
+    runtime=await browserTools(!options.audit&&!options['no-capture']);
+    check=await inspector(runtime.browser);
+    if(options.audit)await processBatch(todo);
+    else {
+      await processBatch(todo.filter(r=>isRecovery(r.item.id)));
+      await processBatch(todo.filter(r=>!isRecovery(r.item.id)));
+    }
+    finish();
   }catch(error){
     report.error=message(error);
+    checkpoint();
+    console.error('未完成，报告',reportFile);
     throw error;
   }finally{
-    checkpoint();
-    console.log('结果',report.counts,'待处理',report.pending,'报告',reportFile);
+    clearInterval(progress);
     await check?.close();
     await runtime?.browser.close();
   }

@@ -1,6 +1,13 @@
 @import "tailwindcss" source(none);
 @import "tw-animate-css";
 @custom-variant dark (&:is(.dark *));
+@custom-variant data-horizontal (&:is([data-horizontal],[data-orientation="horizontal"]));
+@custom-variant data-vertical (&:is([data-vertical],[data-orientation="vertical"]));
+@custom-variant data-checked (&:is([data-checked],[data-state="checked"],[aria-checked=true]));
+@custom-variant data-unchecked (&:is([data-unchecked],[data-state="unchecked"],[aria-checked=false]));
+@custom-variant data-selected (&:is([data-selected],[aria-selected=true]));
+@custom-variant data-open (&:is([data-open],[data-state="open"]));
+@custom-variant data-closed (&:is([data-closed],[data-state="closed"]));
 @theme {
  --color-background:#fafafa; --color-foreground:#17171a; --color-primary:#222225;
  --color-secondary:#edeef0; --color-primary-foreground:#fff; --color-secondary-foreground:#18181b;

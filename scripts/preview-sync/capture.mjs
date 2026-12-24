@@ -14,6 +14,9 @@ const stages={
   dnd:'#storybook-root',motion:'body',embla:'main .embla',sonner:'main',tailwind:'main [data-example]'
 };
 export function selector(item,view){
+  if(item.id==='magic-code-comparison')return '.preview:has(pre)';
+  if(['magic-android','magic-iphone'].includes(item.id))return '.preview:has(video)';
+  if(item.id==='magic-avatar-circles')return '.preview:has(img[alt^="Avatar"])';
   if(view.startsWith('https://ui.shadcn.com/view/'))return 'body';
   if(item.sourceId==='ac'&&item.series==='interactions')return 'main .relative.flex.items-center.justify-center.overflow-hidden.rounded-xl';
   return stages[item.sourceId];
@@ -81,7 +84,24 @@ async function prepare(page,row){
   const {width:w,height:h}=page.viewportSize();
   if(!area)throw Error('演示区不可见');
   // Some demos display a single small animated SVG inside a much larger frame.
-  if(item.id==='cu-svg-shapes-animated'){
+  if(item.id==='magic-code-comparison'){
+    await stage.locator('.focused').first().waitFor({state:'visible'});
+    await positionDemo(stage,page,false);
+    area=await stage.boundingBox();
+  }else if(['magic-android','magic-iphone','magic-avatar-circles'].includes(item.id)){
+    const phones=item.id!=='magic-avatar-circles';
+    if(phones){
+      const video=stage.locator('video').first();
+      await video.evaluate(el=>{el.muted=true;el.play().catch(()=>{})});
+      await page.waitForFunction(()=>[...document.querySelectorAll('.preview video')].some(el=>el.videoWidth&&el.readyState>=2&&!el.paused&&el.currentTime>0),null,{timeout:12000});
+    }else{
+      await page.waitForFunction(()=>{const faces=[...document.querySelectorAll('.preview img[alt^="Avatar"]')];return faces.length>1&&faces.every(el=>el.naturalWidth>0)});
+    }
+    const box=await stage.locator(phones?'video':'img').first().locator('../..').boundingBox();
+    if(!box)throw Error('演示主体不可见');
+    const margin=phones?20:24;
+    area={x:box.x-margin,y:box.y-margin,width:box.width+2*margin,height:box.height+2*margin};
+  }else if(item.id==='cu-svg-shapes-animated'){
     // The long gallery draws each figure only once when scrolled into view.
     const figure=stage.getByText('Flower of life',{exact:true}).first().locator('..');
     await positionDemo(figure,page,true);
@@ -93,7 +113,8 @@ async function prepare(page,row){
     if(svg&&svg.width<area.width*.82)area={x:svg.x-14,y:svg.y-14,width:svg.width+28,height:svg.height+28};
   }
   const pad=centered?24:2;
-  const clip=full?{x:0,y:0,width:w,height:h}:crop(area,{width:w,height:h},pad,item.sourceId==='ac'?110:52);
+  const device=['magic-android','magic-iphone'].includes(item.id);
+  const clip=full?{x:0,y:0,width:w,height:h}:crop(device?{...area,x:area.x-180,width:area.width+360}:area,{width:w,height:h},pad,item.sourceId==='ac'?110:52);
   if(clip.width<80||clip.height<48)throw Error('演示区域过小');
   if(!full&&!await stage.evaluate((node,b)=>node.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),clip))
     throw Error('演示区域被遮挡');
@@ -118,7 +139,7 @@ async function film(page,row,stage,clip,attempt,centered){
     const safe=await element.evaluate(el=>!el.closest('a,form,[disabled]')&&!/pay|buy|log in|sign in|sign up|subscribe|delete|remove|download|copy|share|send|install|open in|checkout|debug|sign out|publish/i.test(el.innerText+' '+el.getAttribute('aria-label'))).catch(()=>false);
     if(safe){control={x:rect.x+rect.width/2,y:rect.y+rect.height/2};break}
   }
-  if(/-3d-card|-aurora-background|hover|parallax/.test(row.item.id))control=null;
+  if(/-3d-card|-aurora-background|hover|parallax|code-comparison/.test(row.item.id))control=null;
   const start=slide?{x:x+w*.5,y:y+h*.5}:control||{x:x+w*.35,y:y+h*.48};
   const input=stage.locator('input[type="text"]:visible,input:not([type]):visible,textarea:visible').first();
   const type=/input|search|placeholder|textarea/.test(row.item.id)&&await input.count();
@@ -156,6 +177,19 @@ async function film(page,row,stage,clip,attempt,centered){
   }
   return {frames,fps:Math.max(6,Math.min(13,Math.round(1000*frames.length/(Date.now()-begin))))};
 }
+// Only the temporary public-site context uses the user's HTTPS proxy. The local
+// renderer and workbench never need a network proxy or a saved browser profile.
+export function captureProxy(env=process.env){
+  const raw=env.https_proxy||env.HTTPS_PROXY;
+  const bypass=(env.no_proxy||env.NO_PROXY||'').split(',').map(s=>s.trim()).filter(Boolean);
+  if(!raw||bypass.includes('*'))return;
+  try{
+    const url=new URL(raw);
+    if(!['http:','https:'].includes(url.protocol)||url.username||url.password||
+      url.pathname!=='/'||url.search||url.hash)return;
+    return {server:url.origin,bypass:['localhost','127.0.0.1',...bypass].join(',')};
+  }catch{return}
+}
 export async function capture(row,{browser,encoder},options){
   const {item,rule}=row;
   if(rule.skip||item.referenceKind==='restricted'||item.id.startsWith('au-icon-'))throw Error('无单独可录制的公开演示');
@@ -164,8 +198,8 @@ export async function capture(row,{browser,encoder},options){
   return retry(async attempt=>{
     const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
     const shapes=item.id==='cu-svg-shapes-animated';
-    const page=await browser.newPage({viewport:full?{width:840,height:526}:{width:1220,height:960},deviceScaleFactor:shapes||rule.static?2:full?1:.8,
-      colorScheme:shapes?'dark':'light',
+    const page=await browser.newPage({viewport:full?{width:840,height:526}:{width:1220,height:960},deviceScaleFactor:shapes||rule.static?2:full||item.sourceId==='magic'?1:.8,
+      colorScheme:shapes?'dark':'light',proxy:captureProxy(),
       acceptDownloads:false,serviceWorkers:'block',permissions:[],locale:'en-US',reducedMotion:'no-preference'});
     const close=()=>page.context().close().catch(()=>{});
     const timer=setTimeout(close,52000);

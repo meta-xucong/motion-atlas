@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {actionFor,isRecovery,recoveryPages} from './gestures.mjs';
 
 export const here=path.dirname(fileURLToPath(import.meta.url));
 export const root=path.resolve(here,'../..');
@@ -31,6 +32,8 @@ export function recipe(item){
   if(id==='au-icons-get-started')return {skip:'安装指南，无独立演示'};
   if(referenceKind==='restricted')return {skip:'需要授权，保留原创示意'};
   let entry=demos.exports[id],view=url,kind='page';
+  // The device demos have real video variants. AvatarCircles is a static illustration.
+  if(recoveryPages.has(id))entry=undefined;
   if(source==='au'&&id.startsWith('au-icon-')&&!entry){
     if(!/^[a-z0-9-]+$/.test(demo))throw Error('无效图标名');
     entry=['registry/'+(series==='lucide'?'icons':'hugeicons')+'/'+demo+'/index.tsx',pascal(demo)];
@@ -57,7 +60,7 @@ export function argumentsFor(argv){
   for(let k=0;k<argv.length;k++){
     const name=argv[k].slice(2);
     if(!argv[k].startsWith('--'))throw Error('未知参数 '+argv[k]);
-    if(['dry-run','audit','refresh','no-capture','help'].includes(name))parsed[name]=true;
+    if(['dry-run','audit','refresh','no-capture','help','recovery'].includes(name))parsed[name]=true;
     else if(['sources','ids'].includes(name)){
       const values=(argv[++k]||'').split(',');
       const valid=new Set(items.map(x=>name==='ids'?x.id:x.sourceId));
@@ -73,17 +76,22 @@ export function argumentsFor(argv){
   return parsed;
 }
 export function plan(options,existing={},catalog=items){
-  const rows=catalog.filter(x=>(!options.ids||options.ids.has(x.id))&&(!options.sources||options.sources.has(x.sourceId))).map(item=>{
+  const rows=catalog.filter(x=>(!options.recovery||isRecovery(x.id))&&
+    (!options.ids||options.ids.has(x.id))&&(!options.sources||options.sources.has(x.sourceId))).map(item=>{
     let rule;
     try{rule=recipe(item)}catch(e){rule={skip:e.message}}
     const previous=existing[item.id];
-    const version=hash(JSON.stringify([3,item.id,item.url,rule,archives[item.sourceId]?.[1]]));
-    const keep=previous&&(previous.protected||(!options.refresh&&previous.version===version&&previous.intact));
+    const recording=rule.kind!=='page'&&actionFor(item.id);
+    const version=hash(JSON.stringify([recording?4:3,item.id,item.url,rule,archives[item.sourceId]?.[1]]));
+    // A prior --no-capture run has a working component, but no autoplay recording.
+    const needsVideo=recording&&!options['no-capture']&&previous?.mode!=='adapted';
+    const keep=previous&&(previous.protected||(!options.refresh&&!needsVideo&&previous.version===version&&previous.intact));
     const action=options.audit?(previous?'audit':'missing'):keep?'keep':rule.skip?'skip':
       options['no-capture']&&rule.kind==='page'?'skip':rule.kind;
     return {item,rule,version,action,previous};
   });
   if(!rows.length)throw Error('筛选范围为空');
+  if(!options.audit)rows.sort((a,b)=>Number(isRecovery(b.item.id))-Number(isRecovery(a.item.id)));
   if(!options.limit)return rows;
   return rows.filter(r=>!['skip','keep','missing'].includes(r.action)).slice(0,options.limit);
 }

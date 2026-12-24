@@ -52,13 +52,16 @@ export function installed(index,dir=local){
     return true;
   }
   for(const [id,row] of Object.entries(index)){
-    result[id]={...row,intact:!row.retry&&intact(row.file)};
+    const damaged=!intact(row.file)||row.mode==='adapted'&&(
+      row.live?.mode!=='native'||!intact(row.live.file)||!Array.isArray(row.live.size)||
+      row.live.size.length!==2||!row.live.size.every(v=>Number.isInteger(v)&&v>0&&v<=2048));
+    result[id]={...row,damaged,intact:!row.retry&&!damaged};
   }
   const classic=path.join(dir,'build'),real=path.join(dir,'real','public');
   if(has(path.join(classic,'preview.js')))for(const id of json(path.join(classic,'manifest.json')).ids||[])
-    result[id]={protected:true,mode:'local'};
+    result[id]={protected:true,mode:result[id]?.preferRecording&&result[id].intact?result[id].mode:'local'};
   if(has(path.join(real,'player.js')))for(const [id,mode] of Object.entries(json(path.join(real,'catalog.json')).modes||{}))
-    result[id]={protected:true,mode};
+    result[id]={protected:true,mode:result[id]?.preferRecording&&result[id].intact?result[id].mode:mode};
   return result;
 }
 export const validFile=file=>typeof file==='string'&&/^p-[a-z0-9_-]+\.(html|js|css|jpg|webm)$/i.test(file);
@@ -116,6 +119,40 @@ export async function download(url,maxBytes,timeout=20000){
   return Buffer.concat(chunks);
 }
 
+// These examples have no relative imports. Fetch the exact files and license from
+// the pinned revision instead of transferring the 133 MB gallery for eight charts.
+const chartFiles={
+  'LICENSE':'2d3aa48a8d1d3b93093680e8e68d3a64cfb590c3ade377ffcaefc69dac7c2ce5',
+  'docs/exampleComponents/ResponsiveContainer/ResponsiveContainerExample.tsx':'7bc7e6fbb4b3befe64783b13ab3ed335ab28723713b02dab7d0d88697a07645c',
+  'docs/exampleComponents/ResponsiveContainer/ComposedResponsiveContainer.tsx':'c9c30453bc48cff24c2be76d2ae30b02ee7720354a027e0791f56073aa86ce99',
+  'docs/exampleComponents/ResponsiveContainer/PieResponsiveContainer.tsx':'e97ec8e9212704588794d12a05eff112fa4a0b081300b61f8d62f75d1f81b000',
+  'docs/exampleComponents/ScatterChart/ScatterChartPerformance.tsx':'f54b6024ada4f27fb06633d6bb63f93a19603b2db750e5bab8c1886fcd7db482',
+  'docs/exampleComponents/ScatterChart/ScatterChartWithCells.tsx':'23d998b1fb0614088c49e2476c4febd9a80835037d2d99d9305dc4a9759c39aa',
+  'docs/exampleComponents/SunburstChart/SunburstChartExample.tsx':'541b4516b6b343ac511692f733a1f506186cd2135635ad6061e18db3ea351507',
+  'docs/exampleComponents/SunburstChart/SunburstChartThemeColors.tsx':'1b294f53220f962a1a0b29b9dccfa7ffb7b13c8ba33a428b5a8ef335329198a9',
+  'docs/exampleComponents/LineChart/TinyLineChart.tsx':'ec6fb1ce53f072e266e042a5b80ad2dddc97844b00b01e9859e2d5b737f13d34'
+};
+export async function sourceTree(source,files,{attempts}){
+  if(source==='recharts'&&files.every(file=>Object.hasOwn(chartFiles,file))){
+    const [repo,revision,subdir]=archives[source];
+    const out=path.join(work,'sources',source,revision);
+    try{
+      for(const file of ['LICENSE',...files]){
+        const dest=path.join(out,file),expected=chartFiles[file];
+        if(has(dest)&&hash(fs.readFileSync(dest))===expected)continue;
+        const rel=file==='LICENSE'?file:subdir+'/'+file;
+        const data=await retry(()=>download('https://raw.githubusercontent.com/'+repo+'/'+revision+'/'+rel,100000),attempts);
+        if(hash(data)!==expected)throw Error('示例校验失败');
+        put(dest,data);
+      }
+      return out;
+    }catch{
+      console.warn('无法单独获取图表示例，改用已固定版本和校验值的完整快照。');
+    }
+  }
+  return unpack(source,attempts);
+}
+
 // Only extract pinned, verified source trees. Never execute a downloaded build script.
 export async function unpack(source,attempts){
   const [repo,revision,subdir,expected]=archives[source];
@@ -129,12 +166,13 @@ export async function unpack(source,attempts){
       if(turn===1){
         const tmp=path.join(work,randomUUID()+'.zip');
         try{
-          await command('curl',['-q','--fail','--silent','--show-error','--proto','=https','--connect-timeout','18','--max-time','150','--max-filesize','170000000','-o',tmp,url]);
+          await command('curl',['-q','--fail','--silent','--show-error','--proto','=https','--connect-timeout','18',
+            '--speed-limit','1024','--speed-time','45','--max-time','1200','--max-filesize','170000000','-o',tmp,url],{timeout:1210000});
           data=fs.readFileSync(tmp);
         }catch(error){if(error.code!=='ENOENT')throw error}
         finally{if(has(tmp))fs.unlinkSync(tmp)}
       }
-      data??=await download(url,170000000,150000);
+      data??=await download(url,170000000,1200000);
       if(hash(data)!==expected)throw Error('上游快照校验未通过 '+repo);
       return data;
     },attempts);

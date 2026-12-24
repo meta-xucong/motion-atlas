@@ -19,7 +19,7 @@ const previewRoot=path.join(root,'.local-motion','real','public');
 const syncRoot=path.join(root,'.local-motion','sync');
 // Only the installer process sets this map. Unverified builds never reach other sessions.
 export const inspectionPreviews=new Map();
-const previewPrefix='/local-motion/real/'+randomUUID()+'/';
+export const previewPrefix='/local-motion/real/'+randomUUID()+'/';
 const privateTypes={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',jpg:'image/jpeg',webp:'image/webp',mp4:'video/mp4',svg:'image/svg+xml',png:'image/png',webm:'video/webm'};
 const resourceIndex = JSON.parse(await readFile(path.join(root, 'resources.json'), 'utf8'));
 const baseItems=catalogWithStudies(resourceIndex.items);
@@ -163,11 +163,14 @@ export const server = http.createServer(async (req, res) => {
       readIndex(path.join(syncRoot,'index.json')),readIndex(path.join(root,'.local-motion/build/manifest.json'))]);
     const modes={...legacy?.modes},synced={},notes={...legacy?.notes},known=new Set(classic?.ids||[]);
     for(const {id} of baseItems){
-      if(modes[id]||known.has(id))continue;
       const row=inspectionPreviews.get(id)||index?.[id];
-      if(!row||!['native','reel','reference'].includes(row.mode)||!/^p-[a-z0-9_-]+\.(html|jpg|webm)$/.test(row.file))continue;
+      if((modes[id]||known.has(id))&&!row?.preferRecording)continue;
+      if(!row||!['native','adapted','reel','reference'].includes(row.mode)||!/^p-[a-z0-9_-]+\.(html|jpg|webm)$/.test(row.file))continue;
       modes[id]=row.mode;
       synced[id]={file:row.file,mode:row.mode,size:row.size};
+      if(row.mode==='adapted'&&row.live?.mode==='native'&&/^p-[a-f0-9]{32}\.html$/.test(row.live.file)&&
+        Array.isArray(row.live.size)&&row.live.size.length===2&&row.live.size.every(v=>Number.isInteger(v)&&v>0&&v<=2048))
+        synced[id].live={mode:'native',file:row.live.file,size:row.live.size};
       if(row.note)notes[id]=row.note;
     }
     return json(res,200,Object.keys(modes).length?{prefix:previewPrefix,modes,notes,recovered:legacy?.recovered,synced}:{});
