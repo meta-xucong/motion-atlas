@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const local=path.join(root,'.local-motion');
 const args=process.argv.slice(2);
-const usage='npm run setup:local -- [--ids rb-blur-text,rb-aurora] [--dry-run]';
+const usage='npm run setup:registry -- [--ids rb-blur-text,rb-aurora] [--dry-run]';
 if(args.includes('--help')){console.log(usage);process.exit(0)}
 if(args.some((x,i)=>x.startsWith('--')&&!['--ids','--dry-run'].includes(x))){throw new Error(usage)}
 const at=args.indexOf('--ids');
@@ -70,6 +70,6 @@ await writeFile(path.join(local,'components.json'),JSON.stringify(installed,null
 await writeFile(path.join(local,'acquisition-report.json'),JSON.stringify({installed:installed.map(x=>x.id),failed},null,2));
 await writeFile(path.join(local,'package.json'),JSON.stringify({name:'motion-atlas-local',private:true,type:'module',dependencies:deps},null,2));
 const npm=process.env.npm_execpath;
-if(!npm)throw new Error('请通过 npm run setup:local 执行，再运行 npm run build:local。');
+if(!npm)throw new Error('请通过 npm run setup:registry 执行，再运行 npm run build:local。');
 execFileSync(process.execPath,[npm,'install','--prefix',local,'--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit',cwd:root});
 console.log('已下载 '+installed.length+' 个官方组件，跳过 '+failed.length+' 个。请运行 npm run build:local。');

@@ -14,7 +14,9 @@
     "build:studio": "node scripts/build-studio-v2.mjs",
     "sync:skill": "node scripts/sync-skill.mjs",
     "install:skill": "node scripts/install-skill.mjs",
-    "setup:local": "node scripts/acquire-local.mjs",
+    "setup:local": "node scripts/preview-sync/run.mjs",
+    "audit:local": "node scripts/preview-sync/run.mjs --audit",
+    "setup:registry": "node scripts/acquire-local.mjs",
     "build:local": "node scripts/build-local.mjs"
   },
   "dependencies": {

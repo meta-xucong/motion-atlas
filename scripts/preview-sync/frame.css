@@ -1,0 +1,11 @@
+*{box-sizing:border-box}html,body,main{margin:0;height:100%;width:100%;overflow:hidden}
+body{background:#fbfaf9;color:#16161a;font:16px/1.5 system-ui,sans-serif}
+main{display:flex;align-items:center;justify-content:center;padding:26px;isolation:isolate}
+main.bits{padding:0;color:#faf8ff;background:#13121a;font-size:52px;font-weight:bold;text-align:center}
+main.symbol{padding:0;color:#292633;background:#f7f6f4}
+main[data-id*="background"]{padding:0;position:relative}
+main[data-id^="recharts-"]{display:block}
+main[data-id^="recharts-"]>div{height:100%}
+main[data-id^="recharts-"] .recharts-wrapper{max-width:100%}
+.atlas-sample-card{padding:20px 32px}
+button{cursor:pointer}canvas{max-width:100%}img{object-fit:cover}

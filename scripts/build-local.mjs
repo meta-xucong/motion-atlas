@@ -5,7 +5,12 @@ import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const local=path.join(root,'.local-motion'),out=path.join(local,'build');
 const exists=async p=>{try{await access(p);return true}catch{return false}};
-if(!await exists(path.join(local,'entries.jsx')))throw new Error('请先运行 npm run setup:local，或按 docs/local-previews.md 创建本地适配。');
+if(!await exists(path.join(local,'entries.jsx'))){
+  if(await exists(path.join(local,'sync/index.json'))){
+    console.log('自动预览已在 setup:local 中构建。没有额外的手动适配。');process.exit(0);
+  }
+  throw new Error('请先运行 npm run setup:local，或按 docs/local-previews.md 创建本地适配。');
+}
 const catalog=JSON.parse(await readFile(path.join(root,'resources.json'),'utf8')).items;
 const records=JSON.parse(await readFile(path.join(local,'components.json'),'utf8'));
 if(!Array.isArray(records)||!records.length)throw new Error('components.json 需要案例记录数组。');

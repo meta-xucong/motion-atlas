@@ -16,6 +16,9 @@ import { catalogWithStudies, matchReason, searchResources, userSearchText, refer
 const root = path.dirname(fileURLToPath(import.meta.url));
 // Optional previews are private to this running instance. Public clones have no local assets.
 const previewRoot=path.join(root,'.local-motion','real','public');
+const syncRoot=path.join(root,'.local-motion','sync');
+// Only the installer process sets this map. Unverified builds never reach other sessions.
+export const inspectionPreviews=new Map();
 const previewPrefix='/local-motion/real/'+randomUUID()+'/';
 const privateTypes={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',jpg:'image/jpeg',webp:'image/webp',mp4:'video/mp4',svg:'image/svg+xml',png:'image/png',webm:'video/webm'};
 const resourceIndex = JSON.parse(await readFile(path.join(root, 'resources.json'), 'utf8'));
@@ -121,7 +124,7 @@ const staticFiles = new Map([
   ['/chat.css', ['chat.css', 'text/css; charset=utf-8']],
   ['/design-tools.mjs',['design-tools.mjs','text/javascript; charset=utf-8']],
   ['/design-engine.mjs',['design-engine.mjs','text/javascript; charset=utf-8']],
-  ...['catalog-art','catalog-interface','catalog-data','catalog-motion','icon-shapes','tool-lab','handoff','lettering','atmosphere','composition','controls','interface','original-scene'].map(name=>['/assets/'+name+'.js',['public/assets/'+name+'.js','text/javascript; charset=utf-8']]),
+  ...['synced','catalog-art','catalog-interface','catalog-data','catalog-motion','icon-shapes','tool-lab','handoff','lettering','atmosphere','composition','controls','interface','original-scene'].map(name=>['/assets/'+name+'.js',['public/assets/'+name+'.js','text/javascript; charset=utf-8']]),
   ['/assets/design.js',['public/assets/design.js','text/javascript; charset=utf-8']],
   ['/assets/design.css',['public/assets/design.css','text/css; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
@@ -155,21 +158,34 @@ export const server = http.createServer(async (req, res) => {
   if(url.pathname.startsWith('/api/handoff/')&&await handoff.route(req,res,url,json))return;
   if(req.method==='GET'&&url.pathname==='/api/official-previews'){
     if(req.headers['sec-fetch-site']==='cross-site'||process.env.NODE_TEST_CONTEXT)return json(res,200,{});
-    try{
-      const {modes,notes,recovered}=JSON.parse(await readFile(path.join(previewRoot,'catalog.json'),'utf8'));
-      return json(res,200,{prefix:previewPrefix,modes,notes,recovered});
-    }catch{return json(res,200,{})}
+    const readIndex=file=>readFile(file,'utf8').then(JSON.parse).catch(()=>({}));
+    const [legacy,index,classic]=await Promise.all([readIndex(path.join(previewRoot,'catalog.json')),
+      readIndex(path.join(syncRoot,'index.json')),readIndex(path.join(root,'.local-motion/build/manifest.json'))]);
+    const modes={...legacy?.modes},synced={},notes={...legacy?.notes},known=new Set(classic?.ids||[]);
+    for(const {id} of baseItems){
+      if(modes[id]||known.has(id))continue;
+      const row=inspectionPreviews.get(id)||index?.[id];
+      if(!row||!['native','reel','reference'].includes(row.mode)||!/^p-[a-z0-9_-]+\.(html|jpg|webm)$/.test(row.file))continue;
+      modes[id]=row.mode;
+      synced[id]={file:row.file,mode:row.mode,size:row.size};
+      if(row.note)notes[id]=row.note;
+    }
+    return json(res,200,Object.keys(modes).length?{prefix:previewPrefix,modes,notes,recovered:legacy?.recovered,synced}:{});
   }
   if(req.method==='GET'&&url.pathname.startsWith(previewPrefix)){
-    const file=url.pathname.slice(previewPrefix.length);
+    const subpath=url.pathname.slice(previewPrefix.length);
+    const managed=subpath.startsWith('synced/');
+    const file=managed?subpath.slice(7):subpath;
+    if(managed&&(!/^p-[a-z0-9_-]+\.(js|html|css|webm|jpg)$/i.test(file)||req.headers['sec-fetch-site']==='cross-site'&&req.headers.origin!=='null'))return json(res,404,{});
     if(!/^[a-z0-9_-]+\.(?:js|css|html|json|jpg|webp|mp4|png|svg|webm)$/i.test(file))return json(res,404,{});
     try{
       const ext=file.split('.').pop();
-      const body=await readFile(path.join(previewRoot,file));
+      const body=await readFile(managed?path.join(syncRoot,'assets',file):path.join(previewRoot,file));
       const headers={'Content-Type':privateTypes[ext],'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
         'Cache-Control':/^c-[\w-]+\.js$/.test(file)?'private, max-age=3600':'private, no-cache'};
       if(req.headers.origin==='null')headers['Access-Control-Allow-Origin']='null';
       if(ext==='html')headers['Content-Security-Policy']="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://images.unsplash.com https://avatars.githubusercontent.com https://cdn.simpleicons.org https://flagcdn.com https://randomuser.me https://avatar.vercel.sh https://api.microlink.io; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'";
+      if(managed&&ext==='html')headers['Content-Security-Policy']="sandbox allow-scripts; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
       if(ext==='mp4'||ext==='webm'){
         headers['Accept-Ranges']='bytes';
         const part=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
