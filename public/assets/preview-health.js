@@ -71,7 +71,7 @@ export function visiblyChanged(start,end){
   return false;
 }
 export function sampleCanvas(canvas,{keepPixels=false}={}){
-  if(!canvas?.width||!canvas?.height)return null;
+  if(!(canvas?.videoWidth||canvas?.width)||!(canvas?.videoHeight||canvas?.height))return null;
   try{
     if(!ctx){
       const sampler=document.createElement('canvas');

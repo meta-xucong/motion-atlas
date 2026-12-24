@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0a09">
   <title>Motion Atlas · 前端设计与动效选材</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23191715'/%3E%3Cpath d='M7 25 20 6l13 19-13 9L7 25Zm0 0 13-9 13 9M20 6v28M13 20l7 5 7-5' stroke='%23f8f5ef' stroke-width='2' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <link rel="preload" href="/assets/atlas-song.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/chat.css">
@@ -13,6 +14,7 @@
 <body>
   <header class="mast" id="mast">
     <div class="shell bar">
+      <button type="button" id="backToMenu" class="round" aria-label="返回上级菜单" title="返回上级菜单" hidden><i data-icon="ArrowLeft"></i></button>
       <a class="brand" href="#top" aria-label="Motion Atlas，返回首页">
         <svg viewBox="4 4 32 32" fill="none" aria-hidden="true"><path d="M7 25 20 6l13 19-13 9L7 25Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="m7 25 13-9 13 9M20 6v28M13 20l7 5 7-5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
         <span>Motion Atlas</span><strong>设计工作台</strong>
@@ -91,6 +93,10 @@
           </div>
           <div class="index-grid" id="byTypeList"></div>
           <div class="index-grid" id="bySourceList" hidden></div>
+          <section id="referenceDirectory" hidden aria-label="单独查阅">
+            <p class="reference-heading">单独查阅 <small>以下案例不参与动效推荐</small></p>
+            <div class="index-grid" id="referenceList"></div>
+          </section>
         </div>
       </section>
       <section id="originals" class="paper block" aria-labelledby="ownTitle" hidden>
@@ -99,7 +105,6 @@
             <div><div class="kicker">Personal Collection</div><h2 id="ownTitle">我的原创</h2></div>
             <button type="button" class="link" data-query="浏览全部 我的原创" id="browseOwn">查看全部 <i data-icon="ArrowUpRight"></i></button>
           </div>
-          <p class="own-intro">点「查看全部」选用动效，交给 Codex 在新页面里复用。</p>
           <div id="ownGallery" class="collection"></div>
           <p id="ownWarning" role="status" hidden></p>
         </div>
@@ -110,7 +115,7 @@
             <div><div class="kicker">Design Playground　/　17</div><h2 id="toolsTitle">设计工具</h2></div>
             <button type="button" class="link" id="startDesign">帮我选 <i data-icon="Sparkles"></i></button>
           </div>
-          <p class="tool-guide">点画面试玩，喜欢就点「用这个」交给 Codex。以下为原创交互示例。</p>
+          <p class="tool-guide">原创交互示例</p>
           <div class="tool-stages" id="toolStages" role="group" aria-label="按设计环节查看"></div>
           <div class="tool-grid" id="toolIndex"></div>
         </div>
@@ -119,7 +124,7 @@
         <div class="shell">
           <div><div class="kicker">How it works</div><h2 id="guideTitle">使用指南</h2></div>
           <div class="steps">
-            <details name="step" open>
+            <details name="step">
               <summary><small>01</small>如何描述我的想法？<i data-icon="Plus"></i></summary>
               <p>说清页面用途和想要的感觉就能开始。选择「逐步提问」，每次回答一个问题。选择「直接推荐」，就按现有描述开始匹配。</p>
               <button type="button" class="link" id="tryExample">试试示例 <i data-icon="ArrowUpRight"></i></button>
@@ -130,7 +135,7 @@
             </details>
             <details name="step">
               <summary><small>03</small>如何查看真实效果？<i data-icon="Plus"></i></summary>
-              <p>放大后可重播、移动指针或轻触画面。「本地官方组件」运行已安装的组件，「原创示意」和「专项示意」展示案例的主要动作，「同类示意」由同名案例共用。「本机原创」来自个人收藏，可在「我的原创」里选用并交给 Codex。打开「官方案例」查看实际效果、安装方式和授权。遇到空白或卡顿时，可<a href="/preview-check" target="_blank" rel="noopener">检查预览</a>。</p>
+              <p>官网视频和操作实录进入画面后会自动静音循环，放大后可暂停或重播。需要交互的组件可以悬停、点击或拖动试用。开启系统「减少动态效果」时，可手动播放。静态参考和授权受限的示例单独列出。原创、专项和同类示意用来说明交互，其中同类示意由多个条目共用。「本机原创」来自个人收藏，可在「我的原创」里选用并交给 Codex。打开「官方案例」查看实际效果、安装方式和授权。遇到空白或卡顿时，可<a href="/preview-check" target="_blank" rel="noopener">检查预览</a>。</p>
               <a class="link" href="/studio-v2/#work" target="_blank" rel="noopener">查看官网示例 <i data-icon="ArrowUpRight"></i></a>
             </details>
             <details name="step">
@@ -139,7 +144,7 @@
             </details>
             <details name="step">
               <summary><small>05</small>如何从选型到实际验收？<i data-icon="Plus"></i></summary>
-              <p>直接试玩<a href="#tools">设计工具</a>并点「用这个」，或在搜索结果点「交给 Codex」。默认发送本批结果，点「选用」可以缩小范围。核对需求、项目、会话和清单再发送。只会要求 Codex 从勾选项中选材并实测交付。已入队表示等待会话处理，未连接时也可以复制清单。</p>
+              <p>选用素材 → 交给 Codex → 填入聊天框或直接发送。</p>
             </details>
           </div>
         </div>
@@ -155,7 +160,8 @@
   </main>
   <dialog id="previewDialog" aria-labelledby="previewTitle">
     <div class="dialog-header">
-      <div><span id="previewSource"></span><h2 id="previewTitle"></h2></div>
+      <button type="button" class="round" id="backFromPreview" aria-label="返回案例列表" title="返回案例列表"><i data-icon="ArrowLeft"></i></button>
+      <div class="preview-heading"><span id="previewSource"></span><h2 id="previewTitle"></h2></div>
       <div class="dialog-actions">
         <button type="button" class="round" id="replayPreview" aria-label="重播预览" title="重播预览"><i data-icon="RotateCcw"></i></button>
         <button type="button" class="round" id="closePreview" aria-label="关闭预览"><i data-icon="X"></i></button>
@@ -180,13 +186,36 @@
   <dialog id="sendDialog" aria-labelledby="sendTitle" class="paper">
     <div class="send-heading"><h2 id="sendTitle">交给 Codex</h2><button type="button" class="round" id="closeSend" aria-label="关闭发送清单"><i data-icon="X"></i></button></div>
     <p id="sendInfo" role="status"></p>
-    <fieldset id="sendBody"></fieldset>
-    <p class="send-rule">请 Codex 只从勾选项中挑选并应用到当前项目，完成后交付电脑和手机截图。</p>
-    <details id="fullMessage"><summary>查看发送原文</summary><pre id="sendDetail"></pre></details>
+    <fieldset id="sendBody">
+      <label for="sendGoal">任务说明</label>
+      <textarea id="sendGoal" rows="2" maxlength="1500"></textarea>
+      <div class="list-meta">
+        <b id="chosenCount" aria-live="polite"></b>
+        <button type="button" id="changeScope" aria-controls="sendList"></button>
+        <button type="button" data-select-all>全选</button>
+        <button type="button" data-clear>清空</button>
+      </div>
+      <div id="sendList" class="shortlist"></div>
+    </fieldset>
+    <div id="fullMessage" hidden>
+      <pre id="sendDetail" tabindex="0" aria-label="任务原文"></pre>
+      <button type="button" id="copyList">复制原文</button>
+    </div>
     <div class="send-bottom">
       <p id="sendStatus" role="status"></p>
-      <div><button type="button" id="copyList">复制清单</button><button type="button" class="to-codex" id="confirmSend">发送到 Codex</button></div>
+      <div>
+        <button type="button" id="toggleMessage" aria-controls="fullMessage" aria-expanded="false">查看原文</button>
+        <label class="manual-choice"><input type="checkbox" id="manualSend" checked>手动发送</label>
+        <button type="button" class="to-codex" id="confirmSend" disabled>填入聊天框</button>
+      </div>
     </div>
+    <article id="candidatePreview" popover="manual" aria-labelledby="peekName" hidden>
+      <div class="peek-heading">
+        <div><b id="peekName"></b><small data-kind></small></div>
+        <button type="button" class="round" id="closePeek" aria-label="关闭缩略预览"><i data-icon="X"></i></button>
+      </div>
+      <div id="peekStage"></div>
+    </article>
   </dialog>
   <script type="module" src="/chat.js"></script>
 </body>

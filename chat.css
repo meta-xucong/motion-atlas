@@ -37,6 +37,30 @@
 body.chatting { overflow: hidden }
 body:has(dialog[open]) { overflow: hidden }
 .chatting .mast { background: var(--night) }
+#backToMenu { margin-right:calc(14px - clamp(30px,4.3vw,78px)) }
+#backToMenu .icon,#backFromPreview .icon { transition:transform .2s var(--ease) }
+#backToMenu:hover .icon,#backFromPreview:hover .icon { transform:translateX(-2px) }
+.preview-heading { min-width:0; margin-right:auto }
+@media (max-width:1310px) {
+  .chatting .brand strong { display:none }
+}
+@media (min-width:851px) and (max-width:1170px) {
+  #backToMenu { margin-right:-14px }
+  .chatting .bar { gap:22px }
+  .chatting nav { gap:18px }
+}
+@media (max-width:850px) {
+  #backToMenu { margin-right:0 }
+}
+@media (max-width:530px) {
+  .chatting .brand svg { display:none }
+  .chatting .bar { gap:8px }
+  #backToMenu,#backFromPreview { width:37px;height:37px }
+  .dialog-header:has(#backFromPreview) { gap:10px }
+}
+@media (max-width:370px) {
+  .chatting .bar { gap:5px }
+}
 #conversation { height: 100dvh; padding-top: var(--compact); display: flex; flex-direction: column }
 .thread { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b6aba0 transparent }
 .thread:focus-visible { outline-offset: -3px }

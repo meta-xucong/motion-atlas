@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {searchResources,userSearchText,types} from './resource-search.mjs';
+import {searchResources,userSearchText,referenceLabels,types} from './resource-search.mjs';
 import {sources} from './ui-kit.js';
 import {localInterview, requestedCount} from './interview.mjs';
 import {drawScene,sceneNames} from './public/assets/scenes.js';
@@ -40,6 +41,21 @@ async function serve(t) {
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   return 'http://127.0.0.1:'+server.address().port;
 }
+test('private previews stay outside the public distribution',async t=>{
+  assert.match(await readFile(new URL('./.gitignore',import.meta.url),'utf8'),/^\.local-motion\/\r?$/m);
+  // Check the index too. An ignore rule alone cannot prevent an accidental force-add.
+  if(existsSync(new URL('./.git',import.meta.url))){
+    const tracked=spawnSync('git',['ls-files','--','.local-motion/'],{cwd:new URL('.',import.meta.url),encoding:'utf8'});
+    assert.equal(tracked.status,0,tracked.stderr);
+    assert.equal(tracked.stdout,'');
+  }
+  const base=await serve(t);
+  for(const path of ['/.local-motion/real/public/catalog.json','/local-motion/real/unknown/player.js']){
+    assert.equal((await fetch(base+path)).status,404,path);
+  }
+  assert.deepEqual(await (await fetch(base+'/api/official-previews',{headers:{'Sec-Fetch-Site':'cross-site'}})).json(),{});
+});
+
 test('local routes serve the workbench, demo and preview',async t=>{
   const base=await serve(t);
   for(const url of ['/','/resources.json','/chat.js','/chat.css','/style.css','/ui-kit.js',
@@ -146,7 +162,7 @@ test('index links return the advertised scope, lead with previews and paginate w
     ...sources.map(([id,name])=>[name,x=>x.sourceId===id])
   ];
   for (const [name,predicate] of scopes) {
-    const matches=index.items.filter(predicate);
+    const matches=index.items.filter(item=>!item.referenceKind&&predicate(item));
     const page=await browse([{role:'user',content:'浏览全部 '+name}]);
     assert.equal(page.total,matches.length,name);
     const previews=matches.filter(x=>x.preview);
@@ -162,6 +178,26 @@ test('index links return the advertised scope, lead with previews and paginate w
     if(page.nextOffset>=page.total)break;
     page=await browse([{role:'assistant',mode:page.mode,browseQuery:page.browseQuery,nextOffset:page.nextOffset},
       {role:'user',content:'更多'}]);
+  }
+  assert.deepEqual(seen,new Set(index.items.filter(x=>!x.referenceKind).map(x=>x.id)));
+  // Each excluded item must still be reachable exactly once from its own directory.
+  for(const [kind,label] of Object.entries(referenceLabels)){
+    const expected=index.items.filter(item=>item.referenceKind===kind);
+    let current=await browse([{role:'user',content:label}]);
+    assert.equal(current.total,expected.length,label);
+    const found=new Set();
+    while(current.matches.length){
+      assert.equal(current.referenceKind,kind);
+      for(const {id} of current.matches){
+        assert.ok(!found.has(id)&&!seen.has(id),id);
+        found.add(id);
+        seen.add(id);
+      }
+      if(current.nextOffset>=current.total)break;
+      current=await browse([{role:'assistant',mode:'browse',browseQuery:current.browseQuery,nextOffset:current.nextOffset},
+        {role:'user',content:'更多'}]);
+    }
+    assert.deepEqual(found,new Set(expected.map(item=>item.id)),label);
   }
   assert.deepEqual(seen,new Set(index.items.map(x=>x.id)));
 });

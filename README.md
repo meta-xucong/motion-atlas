@@ -28,8 +28,8 @@ npm start
 > 为 React 数据看板选设计工具。需要图表、拖拽排序和保存反馈，手机上也能操作。
 
 1. 网页按需求筛选工具和多来源动效。混合需求可同时看到可操作的设计工具和配套案例。输入「只要工具」可以省略案例。按名称、编号、来源、类型或效果查找，支持「极光背景和卡片悬停，排除 React Bits」等组合。
-2. 点「交给 Codex」默认带上这批结果。也可以先点一个或多个「选用」。在清单里勾选、补充页面目标，核对接收的项目和会话。展开「查看发送原文」能看到包含 ID、链接、用途与验收条件的任务。
-3. 点「发送到 Codex」。工作台核对本次推荐范围，只允许发送本批中勾选的条目。Skill 按这份清单挑选合适项，可以少用。若现有候选不够，会说明缺口。入队后在目标会话看进度。也可在 Codex 内直接提出任务。
+2. 点「选用」后打开「交给 Codex」，核对项目、会话和已选项。悬停名称或点「预览」查看效果，点「修改选择」可从本批中增减素材。编辑「任务说明」，点「查看原文」可检查或复制完整任务。
+3. 默认勾选「手动发送」。点「填入聊天框」会复制原文，并请求 Codex 打开绑定会话、预填草稿，由你在聊天框发送。取消勾选后点「直接发送」才会入队。浏览器记住你上次选择的方式。两种方式都只允许本批勾选的条目。
 
 > 用 $motion-atlas 改版当前看板。先检查已有组件，按需选工具。完成后在桌面和手机视口验证排序、刷新及保存失败，修复后交付实测截图。
 
@@ -44,7 +44,9 @@ $env:PORT = '4175'
 node server.mjs
 ```
 
-也可在启动时设置 `MOTION_CODEX_THREAD_ID` 为明确指定的本机目标 UUID。浏览器不接受任意目标。工作台通过 [Codex App Server](https://learn.chatgpt.com/docs/app-server) 的 `thread/read` 核对会话信息，使用 `includeTurns: false`。确认后调用本机 `codex queue --thread … --message … --resume`。可用 `codex queue --help` 检查 CLI 支持。入队与唤起处理是两个步骤，唤起失败时打开目标会话核对。未能连接时可以「复制清单」粘贴到正确的项目。
+也可在启动时设置 `MOTION_CODEX_THREAD_ID` 为明确指定的本机目标 UUID。浏览器不接受任意目标。工作台通过 [Codex App Server](https://learn.chatgpt.com/docs/app-server) 的 `thread/read` 核对会话信息，使用 `includeTurns: false`。仅直接发送时调用本机 `codex queue --thread … --message … --resume`。可用 `codex queue --help` 检查 CLI 支持。入队与唤起处理是两个步骤，唤起失败时打开目标会话核对。未连接时可点「复制原文」。
+
+手动发送使用 [Codex 桌面深层链接](https://learn.chatgpt.com/docs/reference/commands) 请求打开绑定的本机会话。Windows 使用已安装的 OpenAI.Codex 包，macOS 指定应用包。部分版本或忙碌会话可能忽略 [已有会话的预填参数](https://github.com/avivsinai/agent-message-queue/pull/647)。桌面端没有草稿写入回执，「已打开 Codex」只指系统接受了打开请求。若聊天框为空，可粘贴剪贴板中的同一份原文。手动模式不会模拟按键，也不会回退到自动入队。
 
 工作台只在服务内存保存最近的推荐凭据和确认记录，每种最多 200 份。推荐凭据有效 6 小时，发送确认有效 10 分钟。服务重启后请重新搜索。某次提交状态不明时先检查会话，避免重复发送。
 

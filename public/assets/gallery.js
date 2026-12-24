@@ -1,7 +1,8 @@
 import { mountLoom } from './loom.js';
 import { icon, esc, sources } from '/ui-kit.js';
-import { types } from '/resource-search.mjs';
+import { types, referenceLabels } from '/resource-search.mjs';
 import { featured } from './featured.js';
+import { getPreviewMode } from './preview.js';
 
 const $ = id => document.getElementById(id);
 const scenes = ['流金织影', '镜海涟漪', '赤焰星尘'];
@@ -40,27 +41,65 @@ function menu(open) {
   $('menu').innerHTML = icon(open ? 'X' : 'Menu');
 }
 
-// Passive delegation covers cards added later in a conversation. Painting the
-// outline must not intercept dragging, focusing a link or the selection click.
-function trackCardLight(){
-  const pointer=matchMedia('(any-hover:hover) and (any-pointer:fine) and (prefers-reduced-motion:no-preference)');
-  let frame=0,card,x,y;
-  document.addEventListener('pointermove',e=>{
-    if(!pointer.matches||e.pointerType==='touch')return;
-    card=e.target.closest?.('article.result-card,article.tool-card,article.piece');
-    if(!card)return;
+// Measure the stationary article, never its tilted contents. The same frame
+// drives the existing copper outline and the layers inside the selected cards.
+function trackCards(){
+  const fine=matchMedia('(any-hover:hover) and (any-pointer:fine)');
+  const passive={passive:true};
+  let frame=0,card,x,y,touchId;
+  function reset(){
+    cancelAnimationFrame(frame);
+    frame=0;
+    card?.removeAttribute('data-tilt');
+    card=null;
+    touchId=undefined;
+  }
+  function paint(){
+    frame=0;
+    if(!card?.isConnected)return reset();
+    const rect=card.getBoundingClientRect();
+    if(!rect.width||!rect.height)return reset();
+    const dx=x-rect.left,dy=y-rect.top;
+    card.style.setProperty('--light-x',dx+'px');
+    card.style.setProperty('--light-y',dy+'px');
+    if(!card.hasAttribute('data-depth-card'))return;
+    const unit=f=>Math.max(-1,Math.min(1,f*2-1));
+    const amount=touchId===undefined?1:0.62;
+    card.style.setProperty('--card-rx',(-unit(dy/rect.height)*5.5*amount).toFixed(2)+'deg');
+    card.style.setProperty('--card-ry',(unit(dx/rect.width)*8*amount).toFixed(2)+'deg');
+    card.dataset.tilt=touchId===undefined?'hover':'press';
+  }
+  function track(e){
+    if(reduced.matches||!e.isPrimary)return;
+    const touch=e.pointerType==='touch';
+    if(touch){
+      if(e.type!=='pointerdown'||e.target.closest('button,a,input,textarea,select'))return;
+    }else if(!fine.matches||e.buttons)return;
+    const next=e.target.closest?.('article.result-card,article.tool-card,article.piece');
+    if(card!==next)reset();
+    if(!next||(touch&&!next.hasAttribute('data-depth-card')))return;
+    card=next;
+    touchId=touch?e.pointerId:undefined;
     x=e.clientX;y=e.clientY;
-    if(!frame)frame=requestAnimationFrame(()=>{
-      frame=0;
-      if(!card?.isConnected)return;
-      const rect=card.getBoundingClientRect();
-      card.style.setProperty('--light-x',x-rect.left+'px');
-      card.style.setProperty('--light-y',y-rect.top+'px');
-    });
-  },{passive:true});
+    if(!frame)frame=requestAnimationFrame(paint);
+  }
+  document.addEventListener('pointermove',track,passive);
+  document.addEventListener('pointerdown',track,passive);
+  document.addEventListener('pointerout',e=>{
+    if(card?.contains(e.target)&&!card.contains(e.relatedTarget))reset();
+  },passive);
+  document.addEventListener('pointerup',e=>{if(e.pointerId===touchId)reset()},passive);
+  document.addEventListener('pointercancel',reset,passive);
+  document.addEventListener('visibilitychange',reset);
+  document.addEventListener('keydown',reset);
+  document.addEventListener('click',e=>{if(e.target.closest('[data-expand],[data-open-list]'))reset()},true);
+  window.addEventListener('blur',reset);
+  window.addEventListener('scroll',reset,passive);
+  $('thread').addEventListener('scroll',reset,passive);
+  reduced.addEventListener('change',reset);
 }
 export function setupHome() {
-  trackCardLight();
+  trackCards();
   document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = icon(el.dataset.icon) });
   const heading = hero.querySelector('h1');
   const letters = heading.innerText.trim().split(/\n+/);
@@ -148,16 +187,25 @@ export function fillGallery(catalog, preview, label, issues=0) {
     '</strong><small>'+esc(item.original.project)+'　/　<span data-kind>'+label(item)+'</span></small></span>'+
     '<span class="round">'+icon('ArrowUpRight')+'</span></button></article>'
   ).join('');
+  const references=catalog.filter(x=>x.referenceKind);
+  catalog=catalog.filter(x=>!x.referenceKind);
   $('libraryCount').textContent = catalog.length + ' 条动效资源';
+  // Match the recordings' landscape format before mounting them, so scrolling
+  // them in and out of view never shifts the sections below the gallery.
+  $('collection').classList.toggle('recorded',featured.every(id=>['film','reel','adapted','clip'].includes(getPreviewMode(id))));
   $('collection').innerHTML = featured.map(id => catalog.find(x=>x.id===id)).filter(Boolean).map(item =>
-    '<article class="piece">'+preview(item)+
+    '<article class="piece" data-depth-card><div class="card-plane">'+preview(item)+
     '<button type="button" class="caption" data-expand="'+esc(item.id)+'"><span><strong>'+esc(item.name)+
     '</strong><small>'+esc(item.source)+'　/　<span data-kind>'+label(item)+'</span></small></span>'+
-    '<span class="round">'+icon('ArrowUpRight')+'</span></button></article>'
+    '<span class="round">'+icon('ArrowUpRight')+'</span></button></div></article>'
   ).join('');
   const entry = (name, count, query = name) => count ?
     '<button type="button" data-query="浏览全部 '+esc(query)+'">'+esc(name)+'<small>'+
     count+'</small>'+icon('ArrowUpRight')+'</button>' : '';
+  $('referenceList').innerHTML=Object.entries(referenceLabels).map(([kind,name])=>
+    entry(name,references.filter(x=>x.referenceKind===kind).length)
+  ).join('');
+  $('referenceDirectory').hidden=!references.length;
   $('byTypeList').innerHTML = Object.entries(types).map(([id,[name]]) =>
     entry(name, catalog.filter(x=>x.types.includes(id)).length, id === 'other' ? '其他类型' : name)
   ).join('');

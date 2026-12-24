@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Motion Atlas · 预览检查</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23191715'/%3E%3Cpath d='M7 25 20 6l13 19-13 9L7 25Zm0 0 13-9 13 9M20 6v28M13 20l7 5 7-5' stroke='%23f8f5ef' stroke-width='2' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
 <style>
   *{box-sizing:border-box}body{background:#f5f2ec;color:#1b1917;font:15px/1.6 system-ui;max-width:1100px;margin:4vh auto;padding:0 20px}
   h1{font:40px serif;letter-spacing:-1px}a{color:#815537}button{font:inherit;padding:.5em 1em;border-radius:30px;background:#151411;color:#fff;border:none;cursor:pointer}
@@ -15,7 +16,12 @@
   .pager button,select{font:14px system-ui;padding:8px 14px}
   .pager select{max-width:44vw;background:white;border:1px solid #ccc;border-radius:6px}
   .review .sample{height:clamp(96px,calc((100svh - 158px) / 3),280px)}
-  .review small{padding-left:5px}
+  .review small{padding:8px 9px;color:#665849}
+  .review article{border:1px solid #d5cfc5;background:#fffdf9;border-radius:8px;overflow:hidden;transition:border-color .16s,box-shadow .16s}
+  .review article:hover,.review article:focus-within{border-color:#ab6c42;box-shadow:0 3px 9px #4e30161a}
+  .review .pager{padding-block:10px}
+  .review small a{font-weight:600;text-decoration:none;color:#351d0d}
+  .review small a:hover{text-decoration:underline}
   .review #cases{margin-top:8px}
   .narrow .sample{max-width:240px;height:155px}
   body.review #narrowLabel{display:none}
@@ -24,9 +30,9 @@
 </style>
 <a href="/">返回工作台</a>
 <h1>预览检查</h1>
-<p>逐批检查画布亮度、图层尺寸、主要内容裁切和动画变化。请保持本页可见。需要核对视觉效果时，点「逐页复查」或在报告中打开单项。</p>
+<p>逐批检查画布、裁切和动画变化。视频会采样比较实际画面。独立组件检查就绪信号，静态参考检查图像解码。可在工作台放大后试玩。请保持本页可见。需要核对视觉效果时，点「逐页复查」或在报告中打开单项。</p>
 <section>
-<button id="local">检查本地组件</button> <button id="public">检查原创预览</button> <button id="review">逐页复查</button> <button id="stop" disabled>停止</button>
+<button id="local">检查本地与官方预览</button> <button id="public">检查原创预览</button> <button id="review">逐页复查</button> <button id="motionReview" hidden>查看自动播放</button> <button id="stop" disabled>停止</button>
 <label id="narrowLabel"><input type="checkbox" id="narrow"> 窄卡片（240px）</label>
 <div hidden class="pager" id="pager">
 <button id="back">返回检查</button>
@@ -38,12 +44,13 @@
 </section>
 <ol id="errors"></ol><ol id="manual"></ol>
 <script type="module">
-import {previewCatalog,mountPreviews,disposePreviews,getPreviewMode} from '/assets/preview.js';
+import {referenceLabels} from '/resource-search.mjs';
+import {previewCatalog,mountPreviews,disposePreviews,getPreviewMode,recoveredIds} from '/assets/preview.js';
 import {frameProblem,canvasBackgrounds,sampleCanvas,blankBackground,visiblyChanged} from '/assets/preview-health.js';
 const $=id=>document.getElementById(id);
 const all=(await (await fetch('/resources.json')).json()).items;
 for(const item of all)previewCatalog.set(item.id,item);
-const local=all.filter(item=>getPreviewMode(item.id)==='local');
+const local=all.filter(item=>['local','native','site','still','clip','reel','film','layout','shared','manual','blocked','theme','short','adapted','parameters','reference','pending'].includes(getPreviewMode(item.id)));
 const ready=all.filter(item=>item.preview||item.study);
 const cases=$('cases');
 $('narrow').onchange=()=>cases.classList.toggle('narrow',$('narrow').checked);
@@ -57,13 +64,15 @@ const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 function batch(group,localMode,links=false){
   disposePreviews(cases);cases.replaceChildren();
   for(const item of group){
-    const cell=document.createElement('div'),frame=document.createElement('div'),host=document.createElement('div'),caption=document.createElement('small');
+    const cell=document.createElement(links?'article':'div'),frame=document.createElement('div'),host=document.createElement('div'),caption=document.createElement('small');
     cell.style.minWidth='0';frame.className='sample';
     host.dataset.preview=item.id;host.dataset.original=String(!localMode);
     if(links){
       const a=document.createElement('a');
       a.href='/?case='+encodeURIComponent(item.id)+(localMode?'':'&original=1');a.target='_blank';a.rel='noopener';
-      a.textContent=item.name;caption.append(a,' · '+item.source);
+      const type=localMode?referenceLabels[item.referenceKind]||reviewLabels[getPreviewMode(item.id)]:null;
+      a.textContent=item.name;caption.append(a,' · '+(type||item.source));
+      caption.title=item.name+' · '+item.source+(type?' · '+type:'');
     }else caption.textContent=item.name;
     frame.append(host);cell.append(frame,caption);cases.append(cell);
   }
@@ -71,18 +80,40 @@ function batch(group,localMode,links=false){
 }
 const page=$('page'),version=$('version');
 if(!local.length){version.value='public';version.options[0].disabled=true}
+const reviewLabels={reference:'静态参考',pending:'待核验',film:'官网视频',reel:'官网实录',adapted:'官方组件实录',theme:'明暗对照',parameters:'参数对照',short:'静帧 · 需授权'};
+const subsets={local,public:ready};
+const requested=new URLSearchParams(location.search);
+const focusIds=new Set((requested.get('ids')||'').split(',').filter(Boolean).slice(0,36));
+function subset(key,name,items){
+  if(!items.length)return;
+  subsets[key]=items;
+  version.add(new Option(name+' · '+items.length,key));
+}
+const byMode=(...modes)=>local.filter(item=>modes.includes(getPreviewMode(item.id)));
+subset('hover','自动播放',byMode('clip','film','reel','adapted').filter(item=>!item.referenceKind));
+const recorded=byMode('reel','adapted').filter(item=>recoveredIds.has(item.id));
+subset('recovered','补录动效',recorded.filter(item=>!item.referenceKind));
+subset('feedback','轻微反馈',recorded.filter(item=>item.referenceKind==='feedback'));
+subset('shared','同源示例',recorded.filter(item=>item.referenceKind==='shared'));
+subset('static','静态参考',byMode('reference'));
+subset('pending','待核验',byMode('pending'));
+subset('compare','旧版对照',byMode('theme','parameters'));
+subset('short','受限静帧',byMode('short'));
+if(focusIds.size)subset('selection','指定案例',[...focusIds].map(id=>local.find(item=>item.id===id)).filter(Boolean));
+$('motionReview').hidden=!subsets.hover;
+$('motionReview').onclick=()=>{version.value='hover';review()};
 let perPage;
 function openPage(){
-  const start=Number(page.value), list=version.value==='local'?local:ready;
+  const start=Number(page.value), list=subsets[version.value];
   $('prev').disabled=!start;$('next').disabled=start+perPage>=list.length;
-  batch(list.slice(start,start+perPage),version.value==='local',true);
+  batch(list.slice(start,start+perPage),version.value!=='public',true);
 }
 function review(){
   if(running)return;
   document.body.classList.add('review');$('pager').hidden=false;
   window.scrollTo(0,0);
-  perPage=innerWidth<=500?3:version.value==='local'?6:innerWidth<=760?6:9;
-  const list=version.value==='local'?local:ready;
+  perPage=innerWidth<=500?3:version.value!=='public'?6:innerWidth<=760?6:9;
+  const list=subsets[version.value];
   page.replaceChildren();
   for(let i=0;i<list.length;i+=perPage)page.add(new Option((i+1)+'–'+Math.min(i+perPage,list.length)+' / '+list.length+'　'+list[i].name,i));
   openPage();
@@ -95,9 +126,16 @@ $('back').onclick=()=>{
   disposePreviews(cases);cases.replaceChildren();$('pager').hidden=true;
   document.body.classList.remove('review');
 };
+const initial=requested.get('review')==='compare'&&!subsets.compare?'recovered':requested.get('review');
+if(initial&&Object.hasOwn(subsets,initial)&&subsets[initial].length){
+  version.value=initial;review();
+}
+const movies=new Set(['clip','film','reel','layout','shared','theme','adapted','parameters']);
 function sample(host){
   const root=host.shadowRoot;
   if(!root)return null;
+  const video=root.querySelector('video');
+  if(video?.readyState>=2 && video.videoWidth)return sampleCanvas(video,{keepPixels:true});
   const canvas=root.querySelector('canvas');
   if(canvas && canvas.width && canvas.height)return sampleCanvas(canvas,{keepPixels:host.dataset.mode==='study'||host.dataset.mode==='own'});
   const signature=[...root.querySelectorAll('*:not(style,link)')].map(el=>{
@@ -113,6 +151,9 @@ function sample(host){
 function verify(host,localMode){
   const mode=host.dataset.mode, root=host.shadowRoot;
   if(!root||!mode||mode==='loading')return '未挂载或仍在载入';
+  if(localMode&&mode==='native')return root.querySelector('iframe')?.clientWidth>0?null:'官方组件未就绪';
+  if(localMode&&movies.has(mode))return root.querySelector('video')?.videoWidth?null:'视频未解码';
+  if(localMode&&['site','still','manual','blocked','short','reference','pending','live','offline','opening'].includes(mode))return root.querySelector('img')?.naturalWidth?null:'官网实拍未加载';
   if(mode==='fallback'||mode==='unavailable'||(localMode && mode!=='local'))return '组件未就绪，已切换示意';
   if(![...root.querySelectorAll('canvas,img,svg,figure,.local-stage,.pages')].some(el=>el.clientWidth>5 && el.clientHeight>5))return '未发现可见内容';
   for(const img of root.querySelectorAll('img'))if(!img.naturalWidth)return '图片未加载';
@@ -127,9 +168,9 @@ async function run(localMode){
   $('stop').disabled=false;
   $('errors').replaceChildren();$('manual').replaceChildren();
   window.scrollTo(0,0);
-  let count=0,bad=0,still=0;
+  let count=0,bad=0,still=0,separate=0;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function summary(){return count+' / '+list.length+' · 加载异常 '+bad+' 项 · '+(reduced?'已按系统偏好跳过动态检查':'未检测到变化 '+still+' 项')}
+  function summary(){return count+' / '+list.length+' · 加载异常 '+bad+' 项 · '+(separate?'独立组件与静态参考仅查载入 '+separate+' 项 · ':'')+(reduced?'已按系统偏好跳过动态检查':'未检测到变化 '+still+' 项')}
   $('status').textContent='开始检查 · '+summary();
   const caseUrl=id=>'/?case='+encodeURIComponent(id)+(localMode?'':'&original=1');
   function manual(id){
@@ -171,7 +212,7 @@ async function run(localMode){
       };
       await capture();
       const unchanged=group=>!group.some(v=>visiblyChanged(group[0],v));
-      if(!reduced){
+      if(!reduced&&hosts.some(el=>!localMode||el.dataset.mode==='local'||movies.has(el.dataset.mode))){
         await delay(localMode?650:280);await capture();
         if(samples.some(unchanged)&&running){
           if(localMode){
@@ -190,6 +231,11 @@ async function run(localMode){
         else if(localMode&&canvasBackgrounds.has(host.dataset.preview)&&blankBackground(host.dataset.preview,group))report(host.dataset.preview,'背景画布过暗或内容过少');
         else if(!localMode && !group.length)report(host.dataset.preview,'未读到预览画面');
         else if(!localMode && group.length && group.every(v=>v.contrast<52))report(host.dataset.preview,'画布缺少对比度');
+        else if(localMode&&movies.has(host.dataset.mode)){
+          const v=host.shadowRoot.querySelector('video');
+          if(!reduced&&(!v||!v.currentTime||group.length<2||unchanged(group)))manual(host.dataset.preview);
+          else if(group.length&&group.every(s=>s.contrast<16))report(host.dataset.preview,'视频画面过于接近纯色');
+        }else if(localMode&&host.dataset.mode!=='local')separate++;
         else if(!reduced && unchanged(group))manual(host.dataset.preview);
         count++;
       }

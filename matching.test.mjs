@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {searchResources,userSearchText} from './resource-search.mjs';
-import {motionPool,completeMotion,examplesForPlan} from './matching.mjs';
+import {motionPool,completeMotion,examplesForPlan,planPool} from './matching.mjs';
 
 const catalog=JSON.parse(await readFile(new URL('./resources.json',import.meta.url),'utf8')).items;
 const ids=rows=>rows.map(r=>r.id);
@@ -79,4 +79,23 @@ test('model results are bounded, deduplicated, supplemented from the same pool o
   assert.equal(completeMotion(answer,pool,'推荐三个背景').matches.length,3);
   const ask={phase:'ask',matches:[]};
   assert.equal(completeMotion(ask,pool,'背景'),ask);
+});
+
+test('reference directories stay out of suggestions and design alternatives',()=>{
+  const grid=catalog.find(item=>item.id==='ac-grid');
+  assert.equal(grid.referenceKind,'static');
+  for(const q of ['浏览全部案例','不要静态参考，只要背景动效','浅色网格背景和卡片悬停','Magic UI','Aceternity UI','首屏要炫酷，配滚动动画']){
+    const pool=motionPool(catalog,q);
+    assert.ok(pool.length,q);
+    assert.ok([...pool,...planPool(catalog,q)].every(item=>!item.referenceKind),q);
+    const ranked=completeMotion({mode:'codex',phase:'recommend',matches:[{id:grid.id}]},pool,q);
+    assert.ok(!ids(ranked.matches).includes(grid.id));
+  }
+  const explicit=motionPool(catalog,'静态背景');
+  assert.ok(explicit.some(item=>item.id===grid.id));
+  assert.ok(explicit.every(item=>item.referenceKind==='static'&&item.types.includes('background')));
+  assert.deepEqual(planPool(catalog,'静态背景'),[]);
+  const next=userSearchText([user('静态参考'),{role:'assistant',mode:'browse',browseQuery:'静态参考'},user('极光背景')]);
+  assert.equal(next,'极光背景');
+  assert.ok(motionPool(catalog,next).every(item=>!item.referenceKind));
 });
