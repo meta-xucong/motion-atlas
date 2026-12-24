@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {randomUUID} from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -9,9 +10,13 @@ import {createHandoff} from './handoff.mjs';
 import {motionPool,completeMotion,examplesForPlan,planPool} from './matching.mjs';
 import { localInterview } from './interview.mjs';
 import {collection} from './.agents/skills/motion-atlas/scripts/originals.mjs';
-import { catalogWithStudies, matchReason, searchResources, userSearchText } from './resource-search.mjs';
+import { catalogWithStudies, matchReason, searchResources, userSearchText, referenceIntent, referenceLookup, referenceLabels } from './resource-search.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+// Optional previews are private to this running instance. Public clones have no local assets.
+const previewRoot=path.join(root,'.local-motion','real','public');
+const previewPrefix='/local-motion/real/'+randomUUID()+'/';
+const privateTypes={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',jpg:'image/jpeg',webp:'image/webp',mp4:'video/mp4',svg:'image/svg+xml',png:'image/png',webm:'video/webm'};
 const resourceIndex = JSON.parse(await readFile(path.join(root, 'resources.json'), 'utf8'));
 const baseItems=catalogWithStudies(resourceIndex.items);
 let catalog=baseItems,media=new Map(),ownIssues=0,revision;
@@ -147,6 +152,36 @@ export const server = http.createServer(async (req, res) => {
     return res.end(file.body);
   }
   if(url.pathname.startsWith('/api/handoff/')&&await handoff.route(req,res,url,json))return;
+  if(req.method==='GET'&&url.pathname==='/api/official-previews'){
+    if(req.headers['sec-fetch-site']==='cross-site'||process.env.NODE_TEST_CONTEXT)return json(res,200,{});
+    try{
+      const {modes,notes,recovered}=JSON.parse(await readFile(path.join(previewRoot,'catalog.json'),'utf8'));
+      return json(res,200,{prefix:previewPrefix,modes,notes,recovered});
+    }catch{return json(res,200,{})}
+  }
+  if(req.method==='GET'&&url.pathname.startsWith(previewPrefix)){
+    const file=url.pathname.slice(previewPrefix.length);
+    if(!/^[a-z0-9_-]+\.(?:js|css|html|json|jpg|webp|mp4|png|svg|webm)$/i.test(file))return json(res,404,{});
+    try{
+      const ext=file.split('.').pop();
+      const body=await readFile(path.join(previewRoot,file));
+      const headers={'Content-Type':privateTypes[ext],'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+        'Cache-Control':/^c-[\w-]+\.js$/.test(file)?'private, max-age=3600':'private, no-cache'};
+      if(req.headers.origin==='null')headers['Access-Control-Allow-Origin']='null';
+      if(ext==='html')headers['Content-Security-Policy']="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://images.unsplash.com https://avatars.githubusercontent.com https://cdn.simpleicons.org https://flagcdn.com https://randomuser.me https://avatar.vercel.sh https://api.microlink.io; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'";
+      if(ext==='mp4'||ext==='webm'){
+        headers['Accept-Ranges']='bytes';
+        const part=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
+        if(part){
+          const start=Number(part[1]),end=part[2]?Math.min(body.length-1,Number(part[2])):body.length-1;
+          if(start>end){res.writeHead(416,{'Content-Range':'bytes */'+body.length});return res.end()}
+          res.writeHead(206,{...headers,'Content-Range':'bytes '+start+'-'+end+'/'+body.length,'Content-Length':end-start+1});
+          return res.end(body.subarray(start,end+1));
+        }
+      }
+      res.writeHead(200,{...headers,'Content-Length':body.length});return res.end(body);
+    }catch{ return json(res,404,{}) }
+  }
   if (req.method === 'GET' && url.pathname === '/api/local-previews') {
     try {
       const manifest = JSON.parse(await readFile(path.join(root,'.local-motion','build','manifest.json'),'utf8'));
@@ -206,7 +241,9 @@ export const server = http.createServer(async (req, res) => {
     const previous=transcript.filter(m=>m.role==='assistant').at(-1);
     const key=last.trim().toLowerCase();
     const lookup=caseKeys.has(key)&&!toolKeys.has(key)&&!previous?.options.length;
-    const intent=lookup?'motion':designIntent(last,previous?.kind,!!previous?.options.length);
+    const section=referenceIntent(last);
+    const exactReferences=lookup?referenceLookup(catalog,last):[];
+    const intent=lookup||section?'motion':designIntent(last,previous?.kind,!!previous?.options.length);
     const design=intent!=='motion';
     const directory=intent==='directory';
     const direct=lookup||/直接推荐|直接给|不用问|跳过提问|马上推荐|先推荐/.test(last) || data.direct===true;
@@ -228,21 +265,22 @@ export const server = http.createServer(async (req, res) => {
         return json(res,200,handoff.issue(next,brief));
       }
     }
-    const explicitBrowse=/浏览全部|查看全部|列出全部|全部案例|全部资源|所有案例|所有资源/.test(last);
+    const explicitBrowse=!!section||exactReferences.length>0||/浏览全部|查看全部|列出全部|全部案例|全部资源|所有案例|所有资源/.test(last);
     const browse=explicitBrowse ||
       (previous?.mode==='browse' && previous.kind!=='design' && /更多|下一批|再来|继续/.test(last));
     const motionTurns=lookup?transcript.slice(-1):transcript.slice(1+transcript.findLastIndex(m=>m.role==='assistant'&&m.kind==='design'));
-    const query=design?brief:browse && !explicitBrowse ? previous.browseQuery : userSearchText(motionTurns);
+    const query=design?brief:explicitBrowse?last:browse?previous.browseQuery:userSearchText(motionTurns);
     const shown=new Set(motionTurns.flatMap(m=>m.shownIds || []));
-    const pool=design?[]:motionPool(catalog,query,!browse&&more?shown:[],browse);
+    const candidates=design?[]:exactReferences.length?exactReferences:motionPool(catalog,query,!browse&&more?shown:[],browse);
+    const pool=browse?candidates:candidates.filter(item=>!item.referenceKind);
     if(!design && browse) {
       // For directory browsing, lead with playable examples within the selected scope.
       pool.sort((a,b)=>Number(b.preview)-Number(a.preview));
       const offset=explicitBrowse ? 0 : previous.nextOffset;
       const page=pool.slice(offset,offset+20), nextOffset=offset+page.length;
       return json(res,200,handoff.issue({phase:'recommend',mode:'browse',focus:'none',question:'',options:[],
-        browseQuery:query,nextOffset,total:pool.length,
-        summary:page.length ? '符合条件的案例共 '+pool.length+' 个，当前展示 '+(offset+1)+'–'+nextOffset+' 个。'+(nextOffset<pool.length?'输入「更多」继续。':'已展示完毕。') : '当前条件下没有更多案例。',
+        browseQuery:query,nextOffset,total:pool.length,referenceKind:section||pool[0]?.referenceKind,
+        summary:page.length ? (referenceLabels[pool[0]?.referenceKind]||'符合条件的案例')+'共 '+pool.length+' 个，当前展示 '+(offset+1)+'–'+nextOffset+' 个。'+(nextOffset<pool.length?'输入「更多」继续。':'已展示完毕。') : '当前条件下没有更多案例。',
         matches:page.map(x=>({id:x.id,reason:x.description,placement:x.original?'本机原创项目':'参见官方文档的使用示例',tradeoff:''}))},query));
     }
     const empty={phase:'recommend',mode:'empty',focus:'none',question:'',options:[],hasMore:false,
@@ -301,13 +339,13 @@ export const server = http.createServer(async (req, res) => {
     const controller=new AbortController();
     res.on('close',()=>{if(!res.writableEnded)controller.abort()});
     try {
-      const candidates=motionPool(items,query);
+      const candidates=motionPool(items,query).filter(item=>!item.referenceKind);
       if(!candidates.length)return json(res,200,{mode:'empty',summary:'没有符合条件的案例。',matches:[]});
       const answer=await askCodex(candidates.slice(0,84),{query,direct:true,signal:controller.signal});
       return json(res,200,handoff.issue(completeMotion(answer,candidates,query),query));
     } catch(error) {
       if(!res.destroyed)return json(res,200,handoff.issue(completeMotion({phase:'recommend',mode:'local',summary:'按本地目录匹配。',matches:localMatch(query,items),
-        diagnostic:{code:error.code||'failed',attempts:error.attempts||1}},motionPool(items,query),query),query));
+        diagnostic:{code:error.code||'failed',attempts:error.attempts||1}},motionPool(items,query).filter(item=>!item.referenceKind),query),query));
     } finally {busy=false}
   }
   if (req.method === 'GET' && staticFiles.has(url.pathname)) {

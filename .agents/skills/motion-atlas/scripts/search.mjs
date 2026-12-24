@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {collection} from './originals.mjs';
-import {catalogWithStudies,searchResources} from './resource-search.mjs';
+import {catalogWithStudies,searchResources,referenceLabels} from './resource-search.mjs';
 const args=process.argv.slice(2), opts={};
 for(let i=0;i<args.length;i++){
   if(args[i]==='--help'){
@@ -23,7 +23,8 @@ const pool=catalogWithStudies(index.items).concat(local.items).filter(x=>(!sourc
   (!types.size||x.types.some(t=>types.has(t)))&&!excluded.has(x.id));
 const results=searchResources(pool,opts.query,limit).map(x=>({
   id:x.id,name:x.name,source:x.source,types:x.types,description:x.description,url:x.url,variants:x.variants,access:x.access,examples:x.demos,
-  previewKind:x.original?'本机原创':x.preview?'原创示意':x.sharedStudy===1?'专项示意':x.study?'同类示意':'官网文档',
+  referenceKind:x.referenceKind,
+  previewKind:x.referenceKind?referenceLabels[x.referenceKind]:x.original?'本机原创':x.preview?'原创示意':x.sharedStudy===1?'专项示意':x.study?'同类示意':'官网文档',
   previewUrl:x.preview||x.study?'http://127.0.0.1:4174/?case='+encodeURIComponent(x.id):null
 }));
 console.log(JSON.stringify({updatedAt:index.updatedAt,results},null,2));

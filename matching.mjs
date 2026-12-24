@@ -1,9 +1,11 @@
-import {searchResources,matchReason,types} from './resource-search.mjs';
+import {searchResources,matchReason,referenceIntent,types} from './resource-search.mjs';
 import {requestedCount} from './interview.mjs';
 
 export function motionPool(catalog,query,shown=[],browse=false){
   const seen=new Set(shown);
-  return searchResources(catalog,query,Infinity,{includeGuides:browse,browse}).filter(x=>!seen.has(x.id));
+  const explicit=referenceIntent(query),key=query.trim().toLowerCase();
+  return searchResources(catalog,query,Infinity,{includeGuides:browse,browse}).filter(x=>
+    !seen.has(x.id)&&(!x.referenceKind||explicit===x.referenceKind||x.id===key||x.demos?.includes(key)));
 }
 
 const role={scroll:'滚动章节',hero:'首屏主视觉',text:'标题或短文案',background:'内容背后的氛围层',card:'内容展示区',ai:'对话和生成状态',form:'输入与提交区',navigation:'页面导航',loading:'等待与进度反馈',media:'图片展示区'};
@@ -34,7 +36,7 @@ export function planPool(catalog,query,shown=[]){
   const plain=query.replace(/不要新增依赖|不新增依赖|不装新库|不安装依赖/g,'');
   if(!kinds.test(plain)||/只(?:要|看|推荐|选)(?:设计)?工具|不(?:要|用|需要)(?:任何)?(?:动画|动效|案例|特效)/.test(plain))return [];
   const q=plain.replace(/操作反馈|保存提示|保存反馈/g,'通知');
-  return motionPool(catalog,q,shown);
+  return motionPool(catalog,q,shown).filter(item=>!item.referenceKind);
 }
 
 export function examplesForPlan(answer,catalog,query,shown=[],pool=planPool(catalog,query,shown)){

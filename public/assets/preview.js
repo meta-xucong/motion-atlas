@@ -9,7 +9,13 @@ import { canvasBackgrounds,frameProblem,sampleCanvas,blankBackground } from './p
 const hosts=new Map();
 export const previewCatalog = new Map();
 const localIds=new Set(await fetch('/api/local-previews',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).then(x=>x.ids).catch(()=>[]));
-export const getPreviewMode=id=>localIds.has(id)?'local':previewCatalog.get(id)?.original?'own':previewCatalog.get(id)?.study?'study':'illustration';
+const official=await fetch('/api/official-previews',{signal:AbortSignal.timeout(4500)}).then(r=>r.json()).catch(()=>({}));
+const enabled=typeof official.prefix==='string'&&/^\/local-motion\/real\/[a-f0-9-]+\/$/.test(official.prefix);
+export const recoveredIds=new Set(official.recovered||[]);
+const realMode=id=>enabled&&official.modes?.[id];
+export const previewNote=id=>realMode(id)&&typeof official.notes?.[id]==='string'?official.notes[id]:'';
+export const installed=id=>Boolean(realMode(id)||localIds.has(id));
+export const getPreviewMode=id=>realMode(id)|| (localIds.has(id)?'local':previewCatalog.get(id)?.original?'own':previewCatalog.get(id)?.study?'study':'illustration');
 let localRuntime,importAttempt=0;
 function loadLocal(){
   if(!localRuntime){
@@ -30,6 +36,7 @@ const css=`
   button{position:absolute;bottom:12px;right:12px;background:#0b0a09ab;color:#fff9f0;border:1px solid #fff7ea66;border-radius:30px;font:12px system-ui;padding:6px 12px;cursor:pointer}
   button:focus-visible{outline:2px solid white}
   button.compact{width:32px;height:32px;padding:0;display:grid;place-items:center;border-color:#ffffff55;backdrop-filter:blur(8px)}
+  button[hidden]{display:none}
   button.compact:after{content:"";display:block;height:10px;width:4px;border-inline:2px solid currentColor}
   button.compact[data-paused=true]:after{width:0;height:0;border:6px solid transparent;border-left:9px solid currentColor;border-right:0;margin-left:2px}
 `;
@@ -136,6 +143,7 @@ function mountScroll(host,shadow,id){
   }
   function sync(){
     button.textContent=paused?'播放':'暂停';
+    button.hidden=!large&&!paused;
     cancelAnimationFrame(frame);last=0;
     if(!paused&&visible&&!document.hidden)frame=requestAnimationFrame(tick);
   }
@@ -312,6 +320,7 @@ function mountIllustration(host){
   }
   function sync(){cancelAnimationFrame(frame);frame=0;last=0;if(visible&&!document.hidden)frame=requestAnimationFrame(tick);}
   function label(){
+    button.hidden=host.dataset.size!=='large'&&!paused;
     button.title=paused?'播放':'暂停';button.setAttribute('aria-label',button.title);
     button.dataset.paused=String(paused);button.textContent=compact?'':button.title;
   }
@@ -390,7 +399,20 @@ function mount(host){
   }
   const fail=()=>illustrate(true);
   const item=previewCatalog.get(id);
-  if(item?.original || item?.study==='symbol'){
+  if(realMode(id)&&host.dataset.original!=='true'){
+    setState(host,'loading');
+    shadow.innerHTML='<style>:host{display:grid;place-items:center;color:#eee7da;background:#161413;font:13px system-ui}</style><span>正在载入官方演示…</span>';
+    deadline=setTimeout(fail,18000);
+    import(official.prefix+'player.js').then(mod=>{
+      if(lifecycle.signal.aborted)return;
+      release=mod.mount(host,shadow,item,official.prefix,mode=>{
+        if(lifecycle.signal.aborted)return;
+        if(mode==='error'){queueMicrotask(fail);return}
+        clearTimeout(deadline);
+        setState(host,mode);
+      });
+    }).catch(fail);
+  }else if(item?.original || item?.study==='symbol'){
     setState(host,'loading');
     const ready=item.original?loadOriginal(item):iconFor(id).decode();
     ready.then(()=>illustrate()).catch(()=>{
@@ -403,6 +425,7 @@ function mount(host){
     setState(host,'loading');
     shadow.innerHTML='<style>:host{display:block;position:relative;overflow:hidden;width:100%;height:100%;color:#eeeaff;font:600 24px system-ui}.local-stage{width:100%;height:100%;position:relative;overflow:hidden;display:grid;place-items:center}.atlas-sample-card{padding:20px 32px}.startup{position:absolute;inset:0;display:grid;place-items:center;background:#100f0e;color:#ddc9b5;font:13px system-ui;pointer-events:none}</style><div class="local-stage"></div><div class="startup">正在载入动效…</div>';
     const stage=shadow.querySelector('.local-stage');
+    if(id==='rb-blur-text')stage.style.background='#1c1929';
     const link=document.createElement('link');
     link.rel='stylesheet';
     link.href='/local-motion/preview.css';
@@ -416,12 +439,31 @@ function mount(host){
     Promise.all([loadLocal(),styles]).then(([runtime])=>{
       if(lifecycle.signal.aborted)return;
       release=runtime.mount(stage,id,()=>queueMicrotask(fail));
+      if(host.dataset.size!=='large'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        const card=host.closest('article')||host;
+        const replay=e=>{
+          if(e.pointerType!=='mouse')return;
+          if(['mp-disclosure','cu-expandable','au-tabs','cu-direction-aware-tabs','ld-liquid-gooey'].includes(id)){
+            const buttons=[...stage.querySelectorAll('button,[role=tab],[data-demo-action]')];
+            const tab=buttons.find(b=>b.getAttribute('aria-selected')==='false');
+            const target=tab||buttons[buttons.length-1];
+            if(id==='au-tabs')target?.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}));
+            target?.click();
+          }
+          if(id==='rb-click-spark'){
+            const t=stage.querySelector('button')||stage.firstElementChild;
+            const r=t?.getBoundingClientRect();
+            if(r)t.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2}));
+          }
+        };
+        card.addEventListener('pointerenter',replay,{signal:lifecycle.signal});
+      }
       let tries=0;
       function check(){
         if(lifecycle.signal.aborted)return;
         const gpu=canvasBackgrounds.has(id);
         const visible=hasContent(stage)&&!frameProblem(id,stage);
-        if(!visible && ++tries<12){probe=setTimeout(check,180);return}
+        if(!visible && ++tries<(id==='rb-shuffle'?32:16)){probe=setTimeout(check,180);return}
         if(!visible)return fail();
         clearTimeout(deadline);
         shadow.querySelector('.startup')?.remove();
@@ -457,7 +499,7 @@ let focused;
 function syncPreview(target){
   const visible=onScreen.has(target)&&(!focused||focused===target)&&!document.hidden;
   if(visible&&!hosts.has(target))hosts.set(target,mount(target));
-  else if(!visible&&(localIds.has(target.dataset.preview)||(!onScreen.has(target)&&featured.includes(target.dataset.preview))))unmount(target);
+  else if(!visible&&(installed(target.dataset.preview)||(!onScreen.has(target)&&featured.includes(target.dataset.preview))))unmount(target);
   else hosts.get(target)?.visibility(visible);
 }
 export function focusPreview(target){

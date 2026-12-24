@@ -178,11 +178,34 @@ function lookupIndex(items){
   }
   return indexes.get(items);
 }
+// A literal catalog lookup remains possible even when an example is not a motion candidate.
+export const referenceLabels={static:'静态参考',feedback:'轻微反馈',shared:'同源示例',pending:'待核验',restricted:'授权受限'};
+export function referenceIntent(query=''){
+  const {positive}=parts(query);
+  if(/轻微反馈|细微反馈/.test(positive))return 'feedback';
+  if(/同源示例|重复示例/.test(positive))return 'shared';
+  if(/待核验|待验证/.test(positive))return 'pending';
+  if(/授权受限|受限静帧/.test(positive))return 'restricted';
+  if(/静态(?:参考|样式|布局|图案|素材|背景|组件|案例|资源)|(?:只看|只要|浏览全部|查看全部)\s*静态|^静态$/.test(positive))return 'static';
+  return '';
+}
+export function referenceLookup(items,query=''){
+  const index=lookupIndex(items),key=query.trim().toLowerCase(),byId=index.ids.get(key);
+  const found=byId?[byId]:index.names.get(key);
+  return found?.every(x=>x.referenceKind)?found:[];
+}
 export function searchResources(items,query='',limit=Infinity,{includeGuides=false,browse=false,within}={}){
+  const section=referenceIntent(query);
+  if(section){
+    const f=inferFilters(query.replace(/静态(?:参考|样式|素材|案例|资源|组件)|授权受限|受限静帧|待核验|待验证|轻微反馈|细微反馈|同源示例|重复示例/g,' '));
+    return items.filter(x=>x.referenceKind===section&&
+      (!f.sources.length||f.sources.includes(x.sourceId))&&!f.excludedSources.includes(x.sourceId)&&
+      (!f.types.length||f.types.some(t=>x.types.includes(t)))&&!f.excludedTypes.some(t=>x.types.includes(t))).slice(0,limit);
+  }
   if(!within&&!browse){
     const look=lookupIndex(items),key=query.trim().toLowerCase();
     if(look.ids.has(key))return [look.ids.get(key)].slice(0,limit);
-    if(look.names.has(key)&&(/\s|·/.test(key)||look.names.get(key).some(x=>x.guide)))
+    if(look.names.has(key)&&(/\s|·/.test(key)||look.names.get(key).some(x=>x.guide||x.referenceKind)))
       return look.names.get(key).slice(0,limit);
   }
   const f=within?{...inferFilters(query),...within}:inferFilters(query);
@@ -207,6 +230,8 @@ export function searchResources(items,query='',limit=Infinity,{includeGuides=fal
   const generic=!text||scene.test(text)||style||f.sources.length||f.excludedSources.length||f.excludedTypes.length||ban.length;
   const requestedSymbol=/铃铛|爱心|星星|箭头|麦克风|相机|月亮|太阳|日历|图标.*(?:下载|上传)|齿轮|对勾|时钟|购物车|音量|bell|heart|arrow/i.test(text);
   const iconIntent=/图标|\bicons?\b|lucide|hugeicons/i.test(text),iconPack=/hugeicons/i.test(text)?'hugeicons':/lucide/i.test(text)?'lucide':'';
+  // Exclude references before named matches, type ranking and multi-feature searches.
+  items=items.filter(x=>!x.referenceKind);
   const named=items.filter(x=>{
     if(!f.sources.length||f.sources.includes(x.sourceId)){
       const p=profile(x);
@@ -352,6 +377,7 @@ export function userSearchText(transcript) {
   for(const turn of transcript){
     if(turn.role==='assistant'){previous=turn;continue}
     if(!turn.content)continue;
+    if(previous?.mode==='browse'&&(referenceIntent(previous.browseQuery)||referenceIntent(users.at(-1))))users.length=0;
     const choice=turn.content.trim().match(/^([1-4])(?:[.、。]|\s|$)/);
     const selected=choice && previous?.options?.[Number(choice[1])-1];
     users.push(selected ? selected+' '+turn.content : turn.content);

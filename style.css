@@ -124,6 +124,9 @@ h1 span:last-child { color: var(--metal); transition: color .95s }
 .piece:is(:hover,:focus-within) .caption .round { background: var(--ink); color: var(--cream) }
 #explore { padding-top: 0 }
 #explore .shell { border-top: 1px solid var(--rule); padding-top: clamp(57px,6.2vw,110px) }
+.reference-heading { display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 18px;margin:42px 0 20px;font-size:20px }
+#referenceList { grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));column-gap:24px }
+.reference-heading small { color:var(--muted);font-size:13px }
 .switch { gap: 26px; font-size: 15px }
 .switch button { color: var(--muted); padding-block: 10px; border-bottom: 1px solid transparent; transition: .25s }
 .switch button[aria-pressed=true] { border-color: currentColor; color: var(--ink) }
@@ -240,6 +243,7 @@ footer span i { font-style: normal; color: #908579; padding-inline: 12px }
 #originals {padding-top:0}
 #originals .shell {border-top:1px solid var(--rule);padding-top:clamp(42px,5vw,78px)}
 #originals .sectionhead {margin-bottom:18px}
+#collection.recorded .preview-wrap { height:auto;aspect-ratio:1.54 }
 #originals .piece .preview-wrap {height:auto;aspect-ratio:1.47/1}
 #originals .caption small {text-transform:uppercase;letter-spacing:.08em}
 #originals .own-intro,#ownWarning {margin:0 0 clamp(26px,3vw,40px);font-size:clamp(14px,1.05vw,18px);color:var(--muted);line-height:1.8}

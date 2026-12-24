@@ -1,3 +1,4 @@
+import { referenceIntent } from './resource-search.mjs';
 import { icon, esc } from './ui-kit.js';
 import { mountPreviews, disposePreviews } from '/assets/preview.js';
 import { setupHome, fillGallery, updateScene } from '/assets/gallery.js';
@@ -50,7 +51,7 @@ addEventListener('pageshow',event=>{if(event.persisted)syncView()});
 function transcript() {
   const all = turns.filter(t=>!t.issue).map(t => t.role === 'user'
     ? { role:'user', content:t.content }
-    : { role:'assistant', kind:t.response?.kind || 'motion',focus:t.response?.focus || 'none',
+    : { role:'assistant',mode:t.response?.mode,kind:t.response?.kind || 'motion',focus:t.response?.focus || 'none',
         options:t.response?.options || [], shownIds:[...(t.response?.toolMatches||[]),...(t.response?.matches||[])].map(m=>m.id),
         browseQuery:t.response?.browseQuery || '', nextOffset:t.response?.nextOffset || 0,
         content:t.response?.phase === 'ask'
@@ -160,6 +161,7 @@ function syncView() {
   document.body.classList.toggle('has-chat',!!turns.length);
   $('resume').hidden=chat || !turns.length;
   $('restart').hidden=!chat;
+  $('backToMenu').hidden=!chat;
   $('home').hidden=chat;
   $('conversation').hidden=!chat;
   const dock=$(chat?'chatDock':'homeDock');
@@ -179,6 +181,40 @@ function syncView() {
   }
   inputState();
   updateScene();
+}
+
+// Keep the menu location independent of the conversation. A follow-up or
+// another page of results must not replace the original entry point.
+let parentMenu;
+const queryButton = command => [...$('home').querySelectorAll('[data-query]')]
+  .find(button=>button.dataset.query===command);
+function rememberMenu(command) {
+  const button=command&&queryButton(command);
+  parentMenu={command:command||'',offset:button?.getBoundingClientRect().top,scroll:scrollY};
+  try { sessionStorage.setItem(storageKey+'-menu',JSON.stringify(parentMenu)); } catch {}
+}
+
+function returnToMenu() {
+  if(!parentMenu){
+    try { parentMenu=JSON.parse(sessionStorage.getItem(storageKey+'-menu')); } catch {}
+  }
+  const command=parentMenu?.command??turns.find(t=>t.role==='user')?.content;
+  const button=command&&queryButton(command);
+  const section=button?.closest('section[id]')||$('top');
+  if(button?.closest('#bySourceList'))$('bySource').click();
+  if(button?.closest('#byTypeList'))$('byType').click();
+  history.replaceState(null,'','#'+section.id);
+  syncView();
+  if(button){
+    const offset=parentMenu?.offset;
+    if(Number.isFinite(offset)&&offset>=0&&offset<innerHeight){
+      scrollBy({top:button.getBoundingClientRect().top-offset,behavior:'instant'});
+    }else button.scrollIntoView({block:'center',behavior:'instant'});
+    button.focus({preventScroll:true});
+  }else{
+    scrollTo({top:parentMenu?.scroll||0,behavior:'instant'});
+    $('mast').querySelector('.brand').focus({preventScroll:true});
+  }
 }
 
 function navigate(hash) {
@@ -257,9 +293,9 @@ async function sendMessage(command,{retry=false,local=false}={}) {
   const content=retry?prev.content:command || message.value.trim();
   if(!content)return;
   if(/^\/?(重新开始|重开|新对话)$/.test(content)){restart();return}
-  if(home)turns=[];
+  if(home){rememberMenu(command);turns=[];}
   else if(retry || prev?.issue)turns.pop();
-  const browse=/浏览全部|查看全部|列出全部|全部案例|全部资源|所有案例|所有资源/.test(content) ||
+  const browse=!!referenceIntent(content)||/浏览全部|查看全部|列出全部|全部案例|全部资源|所有案例|所有资源/.test(content) ||
     (turns.at(-1)?.response?.mode==='browse' && /更多|下一批|再来|继续/.test(content));
   const fast=retry?prev.direct:direct || /直接推荐|直接给|不用问|跳过提问|马上推荐|先推荐|更多|下一批|再来|继续推荐|换一批/.test(content);
   if(!retry && turns.at(-1)?.response?.mode==='local' && /^(更多|下一批|再来|继续推荐|换一批)[。！! ]*$/.test(content))local=true;
@@ -332,6 +368,7 @@ $('direct').onclick=()=>setMode(true);
 $('suggest').onclick=suggest;
 $('tryExample').onclick=()=>{navigate('#top');suggest()};
 $('restart').onclick=restart;
+$('backToMenu').onclick=returnToMenu;
 $('composer').onsubmit=e=>{e.preventDefault();sendMessage()};
 $('stop').onclick=()=>activeRequest?.abort();
 message.addEventListener('input',inputState);
@@ -365,6 +402,15 @@ try {
   if (!res.ok) throw new Error('目录加载失败');
   const library=await res.json();
   catalog=library.items;
+  // On upgrade, a saved recommendation can contain examples now classified as references.
+  const references=new Set(catalog.filter(item=>item.referenceKind).map(item=>item.id));
+  for(const {response} of turns){
+    if(!response?.matches||response.referenceKind)continue;
+    const matches=response.matches.filter(match=>!references.has(match.id));
+    if(matches.length===response.matches.length)continue;
+    response.matches=matches;
+    response.summary='已移除旧结果中未验证的动效和静态参考。重新检索可查看最新匹配。';
+  }
   // Populate the shared preview index before restoring any saved result cards.
   setupResults(catalog);
   syncPicks=setupHandoff(catalog,()=>turns.at(-1)?.response);

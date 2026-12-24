@@ -29,6 +29,7 @@ process.env.MOTION_CODEX_THREAD_ID=thread;
 process.env.MOTION_DIAGNOSTICS='off';
 const {server}=await import('./server.mjs');
 const {createHandoff,enqueue}=await import('./handoff.mjs');
+const {draftUri}=await import('./codex-draft.mjs');
 const {cliCommand}=await import('./codex.mjs');
 assert.deepEqual(cliCommand,[process.execPath,file]);
 test.after(async()=>{
@@ -61,6 +62,14 @@ test('HTTP selection to isolated queue uses one verified target, server IDs, exa
   await post('handoff/send',{key:'unknown'},409);
   const draft=await post(route,payload);
   assert.ok(draft.key);
+  await post('handoff/fill',{key:draft.key},409);
+  await post('handoff/fill',{key:'unknown'},409);
+  await post('handoff/fill',{key:draft.key},403,{...headers,Origin:'https://example.org'});
+  await post(route,{...payload,mode:'other'},400);
+  const manual=await post(route,{...payload,mode:'fill'});
+  assert.equal(manual.mode,'fill');
+  assert.equal(manual.message,draft.message);
+  await post('handoff/send',{key:manual.key},409);
   assert.deepEqual(draft.target,{name:'演示会话',project:'atlas-demo',suffix:thread.slice(-6)});
   const details=JSON.parse(draft.message.split('\n')[2]);
   assert.deepEqual(details.候选.map(x=>x.id),[id]);
@@ -100,4 +109,50 @@ test('questions never issue tickets, unbound sessions allow copying only, drafts
 test('queue failure and a successful enqueue with resume warning have different states',async()=>{
   await assert.rejects(enqueue(thread,'fail',[process.execPath,file]),{status:502});
   assert.deepEqual(await enqueue(thread,'warn',[process.execPath,file]),{queued:true,warning:true});
+});
+
+test('manual action opens only the verified composer with the exact encoded selection',async()=>{
+  const calls=[];
+  let time=100;
+  const service=createHandoff([],{
+    thread,now:()=>time,target:async()=>({name:'测试会话'}),queue:()=>assert.fail('must not queue'),
+    fill:async(id,message)=>{calls.push(draftUri(id,message));return {opened:true}}
+  });
+  const payload={example:'magic',ids:['magic'],mode:'fill',goal:'中文 + 100% & # ?path=else / 标题 🎨'};
+  const draft=await service.prepare(payload);
+  const request={key:draft.key,mode:'send',thread:'other',message:'other'};
+  const results=await Promise.all([service.prefill(request),service.prefill(request)]);
+  assert.deepEqual(results,[{opened:true},{opened:true}]);
+  assert.equal(calls.length,1);
+  const uri=new URL(calls[0]);
+  assert.equal(uri.protocol,'codex:');
+  assert.equal(uri.hostname,'threads');
+  assert.equal(uri.pathname,'/'+thread);
+  assert.deepEqual([...uri.searchParams],[['prompt',draft.message]]);
+  assert.equal(uri.hash,'');
+  assert.throws(()=>draftUri('new?prompt=bad','test'));
+  await assert.rejects(service.send(request),{status:409});
+  time+=610000;
+  await assert.rejects(service.prefill(request),{status:409});
+});
+
+test('unavailable composer never falls through to enqueue',async()=>{
+  let queued=0;
+  const service=createHandoff([],{
+    thread,target:async()=>({name:'测试会话'}),queue:async()=>{queued++},fill:async()=>({opened:false})
+  });
+  const draft=await service.prepare({example:'magic',ids:['magic'],mode:'fill'});
+  assert.deepEqual(await service.prefill(draft),{opened:false});
+  await assert.rejects(service.send(draft),{status:409});
+  assert.equal(queued,0);
+});
+
+test('explicitly selected static references retain their label in the Codex draft',async()=>{
+  const id='sample-layout';
+  const handoff=createHandoff([{id,source:'Example',name:'Example',referenceKind:'static'}],
+    {target:async()=>null,queue:()=>assert.fail('must not send')});
+  const {ticket}=handoff.issue({phase:'recommend',mode:'browse',matches:[{id}]},'静态参考');
+  const draft=await handoff.prepare({ticket,ids:[id]});
+  assert.equal(JSON.parse(draft.message.split('\n')[2]).候选[0].preview,'静态参考');
+  assert.match(draft.message,/静态参考只用于布局/);
 });

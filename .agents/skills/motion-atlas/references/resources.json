@@ -5234,7 +5234,8 @@
       ],
       "url": "https://ui.aceternity.com/components/grid-and-dot-backgrounds",
       "preview": false,
-      "study": "mesh"
+      "study": "mesh",
+      "referenceKind": "static"
     },
     {
       "id": "ac-moving-line",
@@ -7034,6 +7035,7 @@
       "url": "https://ui.aceternity.com/components/code-block",
       "preview": false,
       "study": "glyph",
+      "referenceKind": "feedback",
       "studyGroup": "ac-code-block"
     },
     {
@@ -7900,7 +7902,8 @@
       ],
       "url": "https://ui.aceternity.com/components/scales",
       "preview": false,
-      "study": "mesh"
+      "study": "mesh",
+      "referenceKind": "static"
     },
     {
       "id": "ac-text-flipping-board",
@@ -9204,7 +9207,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/collab-avatar",
       "preview": false,
-      "study": "avatar"
+      "study": "avatar",
+      "referenceKind": "static"
     },
     {
       "id": "cu-collab-toolbar",
@@ -9644,7 +9648,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/file-icons",
       "preview": false,
-      "study": "icon"
+      "study": "icon",
+      "referenceKind": "static"
     },
     {
       "id": "cu-floating-panel",
@@ -9695,7 +9700,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/fluid-ai-workloads",
       "preview": false,
-      "study": "graph"
+      "study": "graph",
+      "referenceKind": "static"
     },
     {
       "id": "cu-fluted-glass",
@@ -9740,7 +9746,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/folded-card",
       "preview": false,
-      "study": "tilt"
+      "study": "tilt",
+      "referenceKind": "static"
     },
     {
       "id": "cu-gateway-endpoint-illustration",
@@ -9762,7 +9769,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/gateway-endpoint-illustration",
       "preview": false,
-      "study": "graph"
+      "study": "graph",
+      "referenceKind": "static"
     },
     {
       "id": "cu-gateway-route-illustration",
@@ -9784,7 +9792,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/gateway-route-illustration",
       "preview": false,
-      "study": "graph"
+      "study": "graph",
+      "referenceKind": "static"
     },
     {
       "id": "cu-gateway-svg-illustration",
@@ -9803,7 +9812,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/gateway-svg-illustration",
       "preview": false,
-      "study": "graph"
+      "study": "graph",
+      "referenceKind": "static"
     },
     {
       "id": "cu-globe",
@@ -10387,7 +10397,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/illustration-card-grid",
       "preview": false,
-      "study": "grid"
+      "study": "grid",
+      "referenceKind": "static"
     },
     {
       "id": "cu-illustration-comment-bubble",
@@ -10409,7 +10420,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/illustration-comment-bubble",
       "preview": false,
-      "study": "tilt"
+      "study": "tilt",
+      "referenceKind": "static"
     },
     {
       "id": "cu-illustration-cursor",
@@ -10449,7 +10461,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/illustration-fluid-rendering",
       "preview": false,
-      "study": "graph"
+      "study": "graph",
+      "referenceKind": "static"
     },
     {
       "id": "cu-illustration-globe-vercel",
@@ -10490,7 +10503,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/illustration-graph",
       "preview": false,
-      "study": "graph"
+      "study": "graph",
+      "referenceKind": "static"
     },
     {
       "id": "cu-intro-disclosure",
@@ -10649,7 +10663,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/marketing-feature-code",
       "preview": false,
-      "study": "glyph"
+      "study": "glyph",
+      "referenceKind": "feedback"
     },
     {
       "id": "cu-marketing-hero-analytics",
@@ -10694,7 +10709,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/merging-bubbles",
       "preview": false,
-      "study": "orbit"
+      "study": "orbit",
+      "referenceKind": "static"
     },
     {
       "id": "cu-metal-button",
@@ -10735,7 +10751,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/minimal-card",
       "preview": false,
-      "study": "tilt"
+      "study": "tilt",
+      "referenceKind": "static"
     },
     {
       "id": "cu-mock-browser-window",
@@ -10823,7 +10840,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/neumorph-eyebrow",
       "preview": false,
-      "study": "tooltip"
+      "study": "tooltip",
+      "referenceKind": "static"
     },
     {
       "id": "cu-onboarding",
@@ -11204,7 +11222,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/shadow-card",
       "preview": false,
-      "study": "tilt"
+      "study": "tilt",
+      "referenceKind": "static"
     },
     {
       "id": "cu-shift-card",
@@ -11297,7 +11316,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/speech-bubble",
       "preview": false,
-      "study": "tooltip"
+      "study": "tooltip",
+      "referenceKind": "feedback"
     },
     {
       "id": "cu-squiggle-arrow",
@@ -11316,7 +11336,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/squiggle-arrow",
       "preview": false,
-      "study": "icon"
+      "study": "icon",
+      "referenceKind": "static"
     },
     {
       "id": "cu-stripe-bg-guides",
@@ -11362,7 +11383,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/svg-bands",
       "preview": false,
-      "study": "flow"
+      "study": "flow",
+      "referenceKind": "static"
     },
     {
       "id": "cu-svg-shapes",
@@ -11381,7 +11403,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/svg-shapes",
       "preview": false,
-      "study": "icon"
+      "study": "icon",
+      "referenceKind": "static"
     },
     {
       "id": "cu-svg-shapes-animated",
@@ -11532,7 +11555,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/texture-card",
       "preview": false,
-      "study": "tilt"
+      "study": "tilt",
+      "referenceKind": "feedback"
     },
     {
       "id": "cu-texture-overlay",
@@ -11553,7 +11577,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/texture-overlay",
       "preview": false,
-      "study": "photo"
+      "study": "photo",
+      "referenceKind": "static"
     },
     {
       "id": "cu-three-d-carousel",
@@ -11646,7 +11671,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/tweet-grid",
       "preview": false,
-      "study": "grid"
+      "study": "grid",
+      "referenceKind": "static"
     },
     {
       "id": "cu-typewriter",
@@ -15138,6 +15164,7 @@
       "demo": "background-grid-with-dots",
       "series": "backgrounds",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-background-grid-with-dots"
     },
     {
@@ -15183,6 +15210,7 @@
       "demo": "background-with-dots",
       "series": "backgrounds",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-background-grid-with-dots"
     },
     {
@@ -15205,6 +15233,7 @@
       "demo": "background-with-dots-masked",
       "series": "backgrounds",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-background-grid-with-dots"
     },
     {
@@ -15227,6 +15256,7 @@
       "demo": "background-with-dots-masked-vertical",
       "series": "backgrounds",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-background-grid-with-dots"
     },
     {
@@ -15271,6 +15301,7 @@
       "demo": "background-with-lines",
       "series": "backgrounds",
       "access": "部分内容需授权",
+      "referenceKind": "shared",
       "studyGroup": "ac-block-background-with-lines"
     },
     {
@@ -15294,6 +15325,7 @@
       "demo": "background-with-noise-grid",
       "series": "backgrounds",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-background-with-noise-grid"
     },
     {
@@ -15338,6 +15370,7 @@
       "demo": "background-with-skewed-lines",
       "series": "backgrounds",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-background-with-lines"
     },
     {
@@ -15359,7 +15392,8 @@
       "study": "auras",
       "demo": "background-with-skewed-rectangles",
       "series": "backgrounds",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "static"
     },
     {
       "id": "ac-block-bento-grid-illustrations",
@@ -15568,7 +15602,8 @@
       "study": "web",
       "demo": "blog-content-centered",
       "series": "blog-content-sections",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "static"
     },
     {
       "id": "ac-block-blog-content-with-toc",
@@ -15907,7 +15942,8 @@
       "study": "web",
       "demo": "cta-with-background-noise",
       "series": "cta-sections",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "static"
     },
     {
       "id": "ac-block-cta-with-centered-text",
@@ -15930,6 +15966,7 @@
       "demo": "cta-with-centered-text",
       "series": "cta-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-cta-centered-masonry-gallery"
     },
     {
@@ -15951,7 +15988,8 @@
       "study": "web",
       "demo": "cta-with-dashed-grid-lines",
       "series": "cta-sections",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "static"
     },
     {
       "id": "ac-block-cta-with-masonry-images",
@@ -16177,6 +16215,7 @@
       "demo": "faqs-with-grid",
       "series": "faqs",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-faqs-with-dashed-lines"
     },
     {
@@ -16449,6 +16488,7 @@
       "demo": "feature-with-inline-icons",
       "series": "feature-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-feature-with-inline-icons"
     },
     {
@@ -16721,6 +16761,7 @@
       "demo": "simple-with-card-gradient",
       "series": "feature-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-multicolored-features"
     },
     {
@@ -16767,6 +16808,7 @@
       "demo": "three-column-features-with-image",
       "series": "feature-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-multicolored-features"
     },
     {
@@ -16788,7 +16830,8 @@
       "study": "web",
       "demo": "centered-with-logo",
       "series": "footers",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "static"
     },
     {
       "id": "ac-block-footer-with-big-text",
@@ -16810,7 +16853,8 @@
       "study": "web",
       "demo": "footer-with-big-text",
       "series": "footers",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "feedback"
     },
     {
       "id": "ac-block-huge-footer-with-grid",
@@ -16852,7 +16896,8 @@
       "study": "web",
       "demo": "simple-footer-with-four-grids",
       "series": "footers",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "static"
     },
     {
       "id": "ac-block-centered-around-testimonials",
@@ -17155,7 +17200,8 @@
       "study": "web",
       "demo": "hero-section-with-shadow-and-scales",
       "series": "hero-sections",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "static"
     },
     {
       "id": "ac-block-hero-section-with-tabs",
@@ -17204,6 +17250,7 @@
       "demo": "hero-with-background-and-navbar",
       "series": "hero-sections",
       "access": "部分内容需授权",
+      "referenceKind": "feedback",
       "studyGroup": "ac-block-hero-section-with-tabs"
     },
     {
@@ -17322,7 +17369,8 @@
       "study": "web",
       "demo": "hero-with-framed-image-and-logos",
       "series": "hero-sections",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "static"
     },
     {
       "id": "ac-block-hero-with-generated-prompt",
@@ -17463,6 +17511,7 @@
       "demo": "modern-hero-with-gradients",
       "series": "hero-sections",
       "access": "部分内容需授权",
+      "referenceKind": "feedback",
       "studyGroup": "ac-block-hero-section-with-mousemove"
     },
     {
@@ -17887,7 +17936,8 @@
       "study": "web",
       "demo": "meeting-illustration",
       "series": "illustrations",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "static"
     },
     {
       "id": "ac-block-rotating-tabs-with-text",
@@ -18339,6 +18389,7 @@
       "demo": "spotlight-logo-cloud",
       "series": "logo-clouds",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-multicolored-features"
     },
     {
@@ -18522,6 +18573,7 @@
       "demo": "pricing-minimal",
       "series": "pricing-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-pricing-minimal"
     },
     {
@@ -18544,6 +18596,7 @@
       "demo": "pricing-page-with-featured-and-enterprise",
       "series": "pricing-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-pricing-minimal"
     },
     {
@@ -18566,6 +18619,7 @@
       "demo": "pricing-with-header-and-icons",
       "series": "pricing-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-pricing-minimal"
     },
     {
@@ -18588,6 +18642,7 @@
       "demo": "pricing-with-icons",
       "series": "pricing-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-pricing-minimal"
     },
     {
@@ -18656,6 +18711,7 @@
       "demo": "simple-pricing-with-three-tiers",
       "series": "pricing-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-pricing-minimal"
     },
     {
@@ -18949,6 +19005,7 @@
       "demo": "team-section-with-light-background",
       "series": "team-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-multicolored-features"
     },
     {
@@ -18993,6 +19050,7 @@
       "demo": "team-section-with-small-avatars",
       "series": "team-sections",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-multicolored-features"
     },
     {
@@ -19129,6 +19187,7 @@
       "demo": "testimonials-masonry-grid",
       "series": "testimonials",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-masonry-bento-grid-with-images"
     },
     {
@@ -19220,6 +19279,7 @@
       "demo": "testimonials-with-centered-highlight",
       "series": "testimonials",
       "access": "部分内容需授权",
+      "referenceKind": "static",
       "studyGroup": "ac-block-multicolored-features"
     },
     {
@@ -48078,6 +48138,7 @@
       "demo": "gallery-arrangement-switcher",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-gallery-archive"
     },
     {
@@ -48124,7 +48185,8 @@
       "study": "swipe",
       "demo": "gallery-coverflow-hero",
       "series": "sections",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "restricted"
     },
     {
       "id": "motion-sections-gallery-film-tilt",
@@ -48148,6 +48210,7 @@
       "demo": "gallery-film-tilt",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-gallery-film"
     },
     {
@@ -48171,6 +48234,7 @@
       "demo": "gallery-filter-presence",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-gallery-archive"
     },
     {
@@ -48194,6 +48258,7 @@
       "demo": "gallery-grid-detail",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-gallery-archive"
     },
     {
@@ -48217,6 +48282,7 @@
       "demo": "gallery-grid-wall",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-gallery-archive"
     },
     {
@@ -48240,6 +48306,7 @@
       "demo": "gallery-helix-timeline",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-gallery-helix"
     },
     {
@@ -48263,6 +48330,7 @@
       "demo": "gallery-lightbox",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-carousel-lightbox"
     },
     {
@@ -48286,7 +48354,8 @@
       "study": "swipe",
       "demo": "gallery-list-reveal",
       "series": "sections",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "restricted"
     },
     {
       "id": "motion-sections-gallery-ring-dial",
@@ -48356,6 +48425,7 @@
       "demo": "gallery-ripple-strip",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-gallery-ripple"
     },
     {
@@ -48378,7 +48448,8 @@
       "study": "swipe",
       "demo": "gallery-scatter-intro",
       "series": "sections",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "restricted"
     },
     {
       "id": "motion-sections-gallery-scroll-diagonal",
@@ -48425,6 +48496,7 @@
       "demo": "gallery-sphere-explore",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-gallery-sphere"
     },
     {
@@ -48471,7 +48543,8 @@
       "study": "swipe",
       "demo": "gallery-staircase",
       "series": "sections",
-      "access": "部分内容需授权"
+      "access": "部分内容需授权",
+      "referenceKind": "restricted"
     },
     {
       "id": "motion-sections-gallery-thumbnail-stage",
@@ -48494,6 +48567,7 @@
       "demo": "gallery-thumbnail-stage",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-carousel-thumbnail-gallery"
     },
     {
@@ -48797,6 +48871,7 @@
       "demo": "page-mask-transitions",
       "series": "sections",
       "access": "部分内容需授权",
+      "referenceKind": "restricted",
       "studyGroup": "motion-curtains-showcase"
     },
     {
@@ -49329,6 +49404,7 @@
       "study": "light",
       "demo": "client-tweet-card",
       "series": "magic",
+      "referenceKind": "feedback",
       "studyGroup": "magic-client-tweet-card"
     },
     {
@@ -49747,6 +49823,7 @@
         "grid-pattern-linear-gradient",
         "grid-pattern-dashed"
       ],
+      "referenceKind": "static",
       "studyGroup": "magic-animated-grid-pattern"
     },
     {
@@ -49800,6 +49877,7 @@
         "hexagon-pattern-dashed",
         "hexagon-pattern-spacing"
       ],
+      "referenceKind": "static",
       "studyGroup": "au-backgrounds-hexagon"
     },
     {
@@ -50207,6 +50285,7 @@
         "noise-texture-demo-3",
         "noise-texture-demo-4"
       ],
+      "referenceKind": "static",
       "studyGroup": "ac-block-background-with-noise-grid"
     },
     {
@@ -50542,6 +50621,7 @@
         "safari-demo-3",
         "safari-demo-4"
       ],
+      "referenceKind": "static",
       "studyGroup": "ac-block-ipad-illustration"
     },
     {
@@ -50773,6 +50853,7 @@
         "striped-pattern-dashed",
         "striped-pattern-right"
       ],
+      "referenceKind": "static",
       "studyGroup": "ac-block-background-with-lines"
     },
     {
@@ -50908,6 +50989,7 @@
         "tweet-card-images",
         "tweet-card-meta-preview"
       ],
+      "referenceKind": "feedback",
       "studyGroup": "magic-client-tweet-card"
     },
     {
@@ -51067,6 +51149,7 @@
         "Aria": "https://ui.shadcn.com/docs/components/aria/alert"
       },
       "series": "components",
+      "referenceKind": "static",
       "studyGroup": "shadcn-alert"
     },
     {
@@ -51123,6 +51206,7 @@
         "Aria": "https://ui.shadcn.com/docs/components/aria/aspect-ratio"
       },
       "series": "components",
+      "referenceKind": "static",
       "studyGroup": "au-primitives-base-ui-slider"
     },
     {
@@ -51178,6 +51262,7 @@
         "Aria": "https://ui.shadcn.com/docs/components/aria/avatar"
       },
       "series": "components",
+      "referenceKind": "static",
       "studyGroup": "au-primitives-animate-ui-avatar-group"
     },
     {
@@ -51206,6 +51291,7 @@
         "Aria": "https://ui.shadcn.com/docs/components/aria/badge"
       },
       "series": "components",
+      "referenceKind": "static",
       "studyGroup": "motion-multi-state-badge"
     },
     {
@@ -51262,7 +51348,8 @@
         "Base": "https://ui.shadcn.com/docs/components/base/bubble",
         "Aria": "https://ui.shadcn.com/docs/components/aria/bubble"
       },
-      "series": "components"
+      "series": "components",
+      "referenceKind": "static"
     },
     {
       "id": "shadcn-button",
@@ -51998,7 +52085,8 @@
         "Base": "https://ui.shadcn.com/docs/components/base/kbd",
         "Aria": "https://ui.shadcn.com/docs/components/aria/kbd"
       },
-      "series": "components"
+      "series": "components",
+      "referenceKind": "static"
     },
     {
       "id": "shadcn-label",
@@ -52221,6 +52309,7 @@
         "Aria": "https://ui.shadcn.com/docs/components/aria/pagination"
       },
       "series": "components",
+      "referenceKind": "feedback",
       "studyGroup": "au-primitives-base-ui-pagination"
     },
     {
@@ -52445,6 +52534,7 @@
         "Aria": "https://ui.shadcn.com/docs/components/aria/separator"
       },
       "series": "components",
+      "referenceKind": "static",
       "studyGroup": "motion-multi-state-badge"
     },
     {
@@ -52670,6 +52760,7 @@
         "Aria": "https://ui.shadcn.com/docs/components/aria/table"
       },
       "series": "components",
+      "referenceKind": "feedback",
       "studyGroup": "shadcn-data-table"
     },
     {
@@ -57062,6 +57153,7 @@
       "variants": {
         "中文": "https://recharts.github.io/zh-CN/examples/PieChartInFlexbox/"
       },
+      "referenceKind": "static",
       "studyGroup": "shadcn-chart-pie-simple"
     },
     {
@@ -57087,6 +57179,7 @@
       "variants": {
         "中文": "https://recharts.github.io/zh-CN/examples/PieChartInGrid/"
       },
+      "referenceKind": "static",
       "studyGroup": "shadcn-chart-pie-simple"
     },
     {
