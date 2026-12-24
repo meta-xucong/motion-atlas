@@ -19,7 +19,7 @@ async function post(path,body){
   const r=await fetch('/api/handoff/'+path,{method:'POST',body:JSON.stringify(body),
     headers:{'Content-Type':'application/json','X-Motion-Atlas':'selection'},signal:AbortSignal.timeout(28000)});
   const data=await r.json();
-  if(!r.ok)throw new Error(data.error);
+  if(!r.ok)throw Object.assign(new Error(data.error),{status:r.status});
   return data;
 }
 // A single player lives in the top layer so the scrolling list never crops it.
@@ -181,7 +181,7 @@ export function setupHandoff(catalog,getAnswer){
     $('sendDetail').textContent='';
     state.textContent='';
     send.textContent=manual.checked?'填入聊天框':'直接发送';
-    if(!ids.length){expandOriginal(false);info.textContent=info.title='';return}
+    if(!ids.length&&source.phase!=='confirmed'){expandOriginal(false);info.textContent=info.title='';return}
     const goal=goalInput.value.trim()||defaultGoal;
     if(!info.textContent)info.textContent='连接中…';
     timer=setTimeout(async()=>{
@@ -191,6 +191,15 @@ export function setupHandoff(catalog,getAnswer){
         ready(data);
       }catch(e){
         if(!dialog.open||version!==generation)return;
+        if(source.phase==='confirmed'){
+          if(e.status===409){
+            info.textContent='需求单已更新或过期，请重新确认';
+            manual.parentElement.hidden=true;
+            return;
+          }
+          ready({message:'请用 $motion-atlas 接续已确认的需求，仅处理以下需求单范围内的任务。\n'+source.goal});
+          info.textContent='请复制到 Codex';return;
+        }
         ready({message:['请用 $motion-atlas 实现以下需求，只从本清单选用，不重新搜索。',goal,
           ...ids.map(id=>{const t=index.get(id);return id+' · '+t.name+' '+(t.original?'本机原创，在 Skill 目录运行 node scripts/originals.mjs --show '+id+' 定位实现。':t.url)}),
           '实现后实测桌面与手机并附截图。'].join('\n')});
@@ -202,7 +211,11 @@ export function setupHandoff(catalog,getAnswer){
     const t=index.get(example);
     source=t?{example}:getAnswer();
     const items=(t?[t]:entries(source).map(m=>index.get(m.id))).filter(Boolean);
-    if(!items.length)return;
+    const confirmed=source.phase==='confirmed';
+    if(!items.length&&!confirmed)return;
+    list.hidden=form.querySelector('.list-meta').hidden=confirmed;
+    goalInput.readOnly=confirmed;
+    dialog.classList.toggle('brief-handoff',confirmed);
     goalOwner=t||source;
     defaultGoal=t?'将「'+t.name+'」用于当前页面的'+t.role+'，沿用原有风格。':
       (source.mode!=='browse'&&source.goal)||'应用到当前页面，沿用项目风格。';
@@ -225,7 +238,7 @@ export function setupHandoff(catalog,getAnswer){
     if(!b||busy)return;
     if(b.dataset.example)return open(b.dataset.example);
     const answer=getAnswer();
-    if(!answer||answer.phase!=='recommend')return;
+    if(!answer||!['recommend','confirmed'].includes(answer.phase))return;
     if(current!==answer){current=answer;marks.clear()}
     if(b.hasAttribute('data-open-list'))return open();
     const id=b.dataset.pick;

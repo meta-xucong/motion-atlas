@@ -3,7 +3,8 @@ import {randomUUID} from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import {askCodex,askDesigner,configured,diagnostics} from './codex.mjs';
+import {askCodex,askDesigner,askGrill,configured,diagnostics} from './codex.mjs';
+import {wantsGrill,finishGrill,approveGrill,localGrill} from './grill.mjs';
 import {tools,groups} from './design-tools.mjs';
 import {designIntent,designPool,localDesign} from './design-engine.mjs';
 import {createHandoff} from './handoff.mjs';
@@ -224,30 +225,54 @@ export const server = http.createServer(async (req, res) => {
     if (!Array.isArray(data?.transcript) || !data.transcript.length || data.transcript.length > 40 ||
         data.transcript.some(m=>!m || !['user','assistant'].includes(m.role)))
       return json(res, 400, { error:'无效对话' });
-    const transcript = data.transcript.map(m => ({
+    let transcript = data.transcript.map(m => ({
       role:m.role === 'assistant' ? 'assistant' : 'user',
       content:String(m.content || '').slice(0,1500),
       focus:['scene','style','stack','motion','none'].includes(m.focus) ? m.focus : 'none',
       options:Array.isArray(m.options) ? m.options.slice(0,4).map(x => String(x).slice(0,100)) : [],
       shownIds:Array.isArray(m.shownIds) ? m.shownIds.slice(0,40).map(x => String(x).slice(0,80)) : [],
       mode:m.mode==='browse'?'browse':'',
-      kind:m.kind==='design'?'design':'motion',
+      kind:m.kind==='grill'?'grill':m.kind==='design'?'design':'motion',
+      ticket:typeof m.ticket==='string'?m.ticket.slice(0,36):'',
+      phase:m.phase==='brief'||m.phase==='confirmed'?m.phase:'ask',
       browseQuery:String(m.browseQuery || '').slice(0,1500),
       nextOffset:Number.isSafeInteger(m.nextOffset) ? Math.max(0,Math.min(catalog.length,m.nextOffset)) : 0
     }));
     if (transcript.at(-1).role !== 'user' || !transcript.at(-1).content.trim())
       return json(res, 400, { error:'请输入回答' });
-    const last=transcript.at(-1).content;
-    const previous=transcript.filter(m=>m.role==='assistant').at(-1);
+    // Preserve the confirmed requirements for follow-ups such as "更多".
+    const matched=transcript.findLastIndex((t,i)=>t.role==='user'&&t.content==='匹配网页素材'&&
+      transcript[i-1]?.kind==='grill'&&transcript[i-1]?.phase==='confirmed');
+    if(matched>0&&matched<transcript.length-1){
+      const goal=handoff.reviewBrief(transcript[matched-1].ticket)?.goal||transcript[matched-1].content;
+      transcript=[{role:'user',content:goal},...transcript.slice(matched+1)];
+    }
+    let last=transcript.at(-1).content;
+    let previous=transcript.filter(m=>m.role==='assistant').at(-1);
+    let fromBrief=false;
+    if(previous?.kind==='grill'&&previous.phase!=='ask'){
+      const approve=approveGrill(last);
+      if(approve||last==='匹配网页素材'){
+        const approved=handoff.reviewBrief(previous.ticket,approve);
+        if(!approved)return json(res,409,{error:'需求单已失效，请输入「先看需求单」重新整理。'});
+        if(approve||approved.domain!=='web')return json(res,200,approved);
+        fromBrief=true;
+        previous=null;
+        last=approved.goal;
+        transcript=[{role:'user',content:last}];
+      }
+    }
     const key=last.trim().toLowerCase();
     const lookup=caseKeys.has(key)&&!toolKeys.has(key)&&!previous?.options.length;
     const section=referenceIntent(last);
     const exactReferences=lookup?referenceLookup(catalog,last):[];
-    const intent=lookup||section?'motion':designIntent(last,previous?.kind,!!previous?.options.length);
-    const design=intent!=='motion';
+    const intent=fromBrief?'design':lookup||section?'motion':designIntent(last,previous?.kind,!!previous?.options.length);
+    const direct=fromBrief||lookup||/直接推荐|直接给|不用问|跳过提问|马上推荐|先推荐/.test(last) || data.direct===true;
+    const grill=!fromBrief&&wantsGrill(last,{prior:previous?.kind,direct,exact:lookup||section||toolKeys.has(key)||intent==='directory',guided:data.guided===true});
+    const finish=finishGrill(last)||data.summarize===true||(!previous&&data.direct===true&&!data.local);
+    const design=!grill&&intent!=='motion';
     const directory=intent==='directory';
-    const direct=lookup||/直接推荐|直接给|不用问|跳过提问|马上推荐|先推荐/.test(last) || data.direct===true;
-    const more=/更多|下一批|再来|继续推荐|换一批/.test(last);
+    const more=!fromBrief&&/更多|下一批|再来|继续推荐|换一批/.test(last);
     let plan,brief,exclude=[],context,examples;
     if(design){
       const start=transcript.findLastIndex(m=>m.role==='assistant'&&(m.kind!=='design'||(m.mode==='browse'&&!more)));
@@ -265,15 +290,15 @@ export const server = http.createServer(async (req, res) => {
         return json(res,200,handoff.issue(next,brief));
       }
     }
-    const explicitBrowse=!!section||exactReferences.length>0||/浏览全部|查看全部|列出全部|全部案例|全部资源|所有案例|所有资源/.test(last);
+    const explicitBrowse=!fromBrief&&(!!section||exactReferences.length>0||/浏览全部|查看全部|列出全部|全部案例|全部资源|所有案例|所有资源/.test(last));
     const browse=explicitBrowse ||
       (previous?.mode==='browse' && previous.kind!=='design' && /更多|下一批|再来|继续/.test(last));
     const motionTurns=lookup?transcript.slice(-1):transcript.slice(1+transcript.findLastIndex(m=>m.role==='assistant'&&m.kind==='design'));
     const query=design?brief:explicitBrowse?last:browse?previous.browseQuery:userSearchText(motionTurns);
     const shown=new Set(motionTurns.flatMap(m=>m.shownIds || []));
-    const candidates=design?[]:exactReferences.length?exactReferences:motionPool(catalog,query,!browse&&more?shown:[],browse);
+    const candidates=design||grill?[]:exactReferences.length?exactReferences:motionPool(catalog,query,!browse&&more?shown:[],browse);
     const pool=browse?candidates:candidates.filter(item=>!item.referenceKind);
-    if(!design && browse) {
+    if(!grill&&!design && browse) {
       // For directory browsing, lead with playable examples within the selected scope.
       pool.sort((a,b)=>Number(b.preview)-Number(a.preview));
       const offset=explicitBrowse ? 0 : previous.nextOffset;
@@ -285,16 +310,26 @@ export const server = http.createServer(async (req, res) => {
     }
     const empty={phase:'recommend',mode:'empty',focus:'none',question:'',options:[],hasMore:false,
       summary:more?'符合要求的案例已全部展示。可放宽来源或调整类型。':'没有找到符合这些条件的案例。可减少一个限制，或试试「极光背景」「轮播」「磁吸按钮」。',matches:[]};
-    if(!design&&!pool.length&&(direct||more||browse||data.local))return json(res,200,empty);
+    if(!grill&&!design&&!pool.length&&(direct||more||browse||data.local))return json(res,200,empty);
     function finalize(answer){
+      if(grill)return handoff.issueBrief(answer,previous?.kind==='grill'?previous.ticket:undefined);
       if(answer.phase!=='recommend')return answer;
       if(design){
         return handoff.issue(examplesForPlan(answer,catalog,query,exclude,examples),query);
       }
       return handoff.issue(completeMotion(answer,pool,query),query);
     }
-    const local=()=>finalize(design?localDesign(query,plan):{...localInterview(motionTurns,pool,localMatch,{direct:direct||more||data.local===true}),mode:'local'});
-    if(data.local===true||design&&(!plan.candidates.length||more&&!plan.selected.length))return json(res,200,local());
+    function respondLocal(diagnostic){
+      try{
+        const answer=grill?localGrill(transcript,finish):design?localDesign(query,plan):
+          {...localInterview(motionTurns,pool,localMatch,{direct:direct||more||data.local===true}),mode:'local'};
+        return json(res,200,{...finalize(answer),diagnostic});
+      }catch(error){
+        if(error.code==='too-long')return json(res,413,{error:'本地需求单过长，请精简回答或重试智能分析。'});
+        return json(res,400,{error:'本地整理未完成，请检查输入或重试智能分析。'});
+      }
+    }
+    if(data.local===true||design&&(!plan.candidates.length||more&&!plan.selected.length))return respondLocal();
     if(busy)return json(res,429,{error:'上一条分析还在进行，请稍后重试。',code:'busy'});
     const stream=req.headers.accept==='application/x-ndjson';
     const controller=new AbortController();
@@ -305,7 +340,7 @@ export const server = http.createServer(async (req, res) => {
     try {
       const options={transcript:design?context:motionTurns,query,direct:direct||more,signal:controller.signal,
         progress:stream?info=>emit({event:'progress',...info}):undefined};
-      const response=await (design?askDesigner(plan,options):askCodex(pool.slice(0,84),options));
+      const response=await (grill?askGrill({...options,transcript,finish}):design?askDesigner(plan,options):askCodex(pool.slice(0,84),options));
       if(res.destroyed)return;
       if(stream){emit({event:'result',response:finalize(response)});res.end();return}
       return json(res,200,finalize(response));
@@ -315,7 +350,7 @@ export const server = http.createServer(async (req, res) => {
         error:error.attempts?error.message:'本次分析未能完成。'};
       if(stream){emit({event:'failure',...diagnostic});res.end();return}
       // Existing JSON clients expect a final local result if the model cannot answer.
-      return json(res,200,{...local(),diagnostic});
+      return respondLocal(diagnostic);
     }finally{busy=false}
   }
   if (req.method === 'POST' && url.pathname === '/api/recommend') {

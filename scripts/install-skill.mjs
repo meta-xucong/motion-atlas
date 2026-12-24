@@ -5,16 +5,25 @@ import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2);
 if(args.includes('--help')){
-  console.log('npm run install:skill -- [--global] [--replace]\n默认使用项目内 .agents/skills。--global 安装到 ~/.agents/skills。');
+  console.log('npm run install:skill -- [--global] [--replace] [--grill-only]\n默认检查项目的两个 Skill。--global 安装到 ~/.agents/skills。');
   process.exit(0);
 }
-if(args.some(x=>!['--global','--replace'].includes(x))){console.error('未知参数');process.exit(1)}
-const source=path.join(root,'.agents','skills','motion-atlas');
-if(!args.includes('--global')){await access(path.join(source,'SKILL.md'));console.log('项目 Skill 已就绪 '+source);process.exit(0)}
-const parent=path.join(homedir(),'.agents','skills'),dest=path.join(parent,'motion-atlas');
-let exists=false;try{await access(dest);exists=true}catch{}
-if(exists&&!args.includes('--replace')){console.error('目标已存在。确认覆盖后使用 --replace。');process.exit(1)}
+if(args.some(x=>!['--global','--replace','--grill-only'].includes(x))){console.error('未知参数');process.exit(1)}
+const names=args.includes('--grill-only')?['grill-me']:['grill-me','motion-atlas'];
+const parent=path.join(homedir(),'.agents','skills');
+const replace=args.includes('--replace');
+for(const name of names){
+  await access(path.join(root,'.agents','skills',name,'SKILL.md'));
+  if(args.includes('--global')&&!replace){
+    const exists=await access(path.join(parent,name)).then(()=>true,()=>false);
+    if(exists){console.error(name+' 已存在。检查本机改动后使用 --replace。');process.exit(1)}
+  }
+}
+if(!args.includes('--global')){console.log('项目 Skill 已就绪 '+names.join('、'));process.exit(0)}
 await mkdir(parent,{recursive:true});
-await cp(source,dest,{recursive:true,force:args.includes('--replace'),errorOnExist:!args.includes('--replace')});
-console.log('已安装 '+dest+'。重新打开 Codex 对话以刷新 Skill。');
+for(const name of names){
+  await cp(path.join(root,'.agents','skills',name),path.join(parent,name),
+    {recursive:true,force:replace,errorOnExist:!replace});
+}
+console.log('已安装 '+names.join('、')+'。重新打开 Codex 对话以刷新 Skill。');
 

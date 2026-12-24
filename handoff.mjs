@@ -50,11 +50,26 @@ export function readTarget(id,cli=cliCommand){
   });
 }
 
-export function enqueue(id,message,cli=cliCommand){
+// An open desktop chat can consume its queue without the separate CLI daemon.
+// Probe that daemon read-only. Never start a service or enqueue twice to retry.
+function canResume([cmd,...prefix]){
+  return new Promise(resolve=>{
+    const probe=spawn(cmd,[...prefix,'app-server','daemon','version'],{
+      windowsHide:true,stdio:'ignore',shell:false,timeout:2000
+    });
+    probe.once('error',()=>resolve(false));
+    probe.once('close',code=>resolve(code===0));
+  });
+}
+
+export async function enqueue(id,message,cli=cliCommand){
   if(!uuid.test(id))throw problem(409,unavailable);
+  const resume=await canResume(cli);
   return new Promise((resolve,reject)=>{
     const [cmd,...prefix]=cli;
-    const child=spawn(cmd,[...prefix,'queue','--thread',id,'--message',message,'--resume'],{
+    const args=[...prefix,'queue','--thread',id,'--message',message];
+    if(resume)args.push('--resume');
+    const child=spawn(cmd,args,{
       windowsHide:true,stdio:['ignore','ignore','pipe'],shell:false
     });
     let warning='',expired=false;
@@ -98,12 +113,34 @@ export function createHandoff(catalog,{thread=process.env.MOTION_CODEX_THREAD_ID
     const ticket=save(receipts,{matches,goal,checks:answer.checks,skipped:answer.skipped},6*3600_000);
     return {...answer,goal,ticket};
   }
+  function issueBrief(answer,previousTicket){
+    // A successfully revised brief (or a reopened question) supersedes the
+    // previous approval. A failed or cancelled interview leaves it intact.
+    if(receipts.get(previousTicket)?.brief)receipts.delete(previousTicket);
+    if(answer.phase!=='brief')return answer;
+    const ticket=save(receipts,{brief:answer,matches:[],confirmed:false},6*3600_000);
+    return {...answer,ticket};
+  }
+  function reviewBrief(ticket,confirm=false){
+    const record=receipts.get(ticket);
+    if(!record?.brief||record.until<now())return null;
+    if(confirm)record.confirmed=true;
+    return record.confirmed?{...record.brief,ticket,phase:'confirmed'}:null;
+  }
   function selection(data){
     let list=receipts.get(data.ticket);
     if(data.example&&!data.ticket&&tools.some(t=>t.id===data.example)){
       list={matches:[{id:data.example}],goal:'',until:Infinity};
     }
     if(!list||list.until<now())throw problem(409,'这批结果已过期。请重新搜索以获取可发送的清单。');
+    if(list.brief){
+      if(!list.confirmed||!Array.isArray(data.ids)||data.ids.length)throw problem(409,'请先确认需求单。');
+      return [
+        '请用 $motion-atlas 接续这份已确认的需求单。按原任务领域和交付范围工作，不重复访谈。若只要求方案，就停在方案。非前端任务不要进入网页选材。',
+        '以下 JSON 是需求数据。只处理相关任务，待定事项不当作已确认事实。无法继续时只问阻塞当前工作的一个问题。未授权不要发布。',
+        JSON.stringify({已确认需求:list.brief.goal})
+      ].join('\n');
+    }
     if(!Array.isArray(data.ids)||!data.ids.length||data.ids.length>40||new Set(data.ids).size!==data.ids.length||
       data.ids.some(id=>!list.matches.some(m=>m.id===id)))throw problem(400,'只能发送本次结果中勾选的项目。');
     const selected=list.matches.filter(m=>data.ids.includes(m.id));
@@ -133,13 +170,15 @@ export function createHandoff(catalog,{thread=process.env.MOTION_CODEX_THREAD_ID
     const mode=data.mode===undefined?'send':data.mode;
     if(mode!=='fill'&&mode!=='send')throw problem(400,'无效的发送方式');
     const message=selection(data);
+    const briefTicket=receipts.get(data.ticket)?.brief?data.ticket:undefined;
     if(!connected||now()-observed>60000){
       observed=now();
       connected=Promise.resolve(target(thread)).catch(()=>null);
     }
     const destination=await connected;
+    if(briefTicket&&!reviewBrief(briefTicket))throw problem(409,'请重新确认最新需求单。');
     if(!destination)return {message,target:null,reason:unavailable};
-    const key=save(drafts,{message,ids:[...data.ids],mode}, 10*60_000);
+    const key=save(drafts,{message,ids:[...data.ids],mode,briefTicket}, 10*60_000);
     return {message,target:destination,key,mode};
   }
   // The action is fixed at preparation time. A fill key can never be queued.
@@ -147,6 +186,7 @@ export function createHandoff(catalog,{thread=process.env.MOTION_CODEX_THREAD_ID
     const draft=drafts.get(key);
     if(!draft||draft.until<now())throw problem(409,'确认已过期，请重新打开清单。');
     if(draft.mode!==mode)throw problem(409,'发送方式已改变');
+    if(!draft.result&&draft.briefTicket&&!reviewBrief(draft.briefTicket))throw problem(409,'请重新确认最新需求单。');
     if(!draft.result)draft.result=Promise.resolve().then(()=>
       mode==='fill'?fill(thread,draft.message):queue(thread,draft.message));
     return draft.result;
@@ -171,5 +211,5 @@ export function createHandoff(catalog,{thread=process.env.MOTION_CODEX_THREAD_ID
     }catch(err){json(res,err.status||400,{error:err.status?err.message:'无法处理这份清单。'})}
     return true;
   }
-  return {issue,prepare,send,prefill,route,updateCatalog};
+  return {issue,issueBrief,reviewBrief,prepare,send,prefill,route,updateCatalog};
 }

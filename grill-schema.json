@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "properties": {
+    "phase": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "brief"
+      ]
+    },
+    "domain": {
+      "type": "string",
+      "enum": [
+        "web",
+        "video",
+        "other"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "question": {
+      "type": "string"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "recommended": {
+      "type": "integer"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "scope": {"type":"string"},
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "open": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "phase",
+    "domain",
+    "summary",
+    "question",
+    "options",
+    "recommended",
+    "reason",
+    "title",
+    "scope",
+    "decisions",
+    "open",
+    "checks"
+  ],
+  "additionalProperties": false
+}

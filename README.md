@@ -1,6 +1,6 @@
 # Motion Atlas
 
-前端设计与动效选材工作台。描述页面目标，逐轮回答一个关键问题，再浏览匹配案例或获得一份设计方案。支持 Codex 对话内的同名 Skill、浏览器工作台和独立官网 Demo。
+从一句想法开始，逐题梳理网站、视频和其他项目的需求，确认后再交接。前端任务还可按需选择设计工具和动效案例。支持 Codex 对话、浏览器工作台和独立官网 Demo。
 
 ## 快速开始
 
@@ -44,9 +44,9 @@ $env:PORT = '4175'
 node server.mjs
 ```
 
-也可在启动时设置 `MOTION_CODEX_THREAD_ID` 为明确指定的本机目标 UUID。浏览器不接受任意目标。工作台通过 [Codex App Server](https://learn.chatgpt.com/docs/app-server) 的 `thread/read` 核对会话信息，使用 `includeTurns: false`。仅直接发送时调用本机 `codex queue --thread … --message … --resume`。可用 `codex queue --help` 检查 CLI 支持。入队与唤起处理是两个步骤，唤起失败时打开目标会话核对。未连接时可点「复制原文」。
+也可在启动时设置 `MOTION_CODEX_THREAD_ID` 为明确指定的本机目标 UUID。浏览器不接受任意目标。工作台通过 [Codex App Server](https://learn.chatgpt.com/docs/app-server) 的 `thread/read` 核对会话信息，使用 `includeTurns: false`。仅直接发送时调用本机 [`codex queue --thread … --message …`](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue)。当 `codex app-server daemon version` 确认后台服务可用时追加 `--resume`。工作台不会启动额外服务或重复入队。若消息已入队但尚未处理，请打开目标会话核对。未连接时可点「复制原文」。
 
-手动发送使用 [Codex 桌面深层链接](https://learn.chatgpt.com/docs/reference/commands) 请求打开绑定的本机会话。Windows 使用已安装的 OpenAI.Codex 包，macOS 指定应用包。部分版本或忙碌会话可能忽略 [已有会话的预填参数](https://github.com/avivsinai/agent-message-queue/pull/647)。桌面端没有草稿写入回执，「已打开 Codex」只指系统接受了打开请求。若聊天框为空，可粘贴剪贴板中的同一份原文。手动模式不会模拟按键，也不会回退到自动入队。
+手动发送使用 [Codex 桌面深层链接](https://learn.chatgpt.com/docs/reference/commands) 请求打开绑定的本机会话。Windows 使用已安装的 OpenAI.Codex 包，macOS 指定应用包。预填时用代码块保护清单里的引号、反斜杠和链接，避免富文本解析改写 JSON。剪贴板和直接入队保留原文。部分版本或忙碌会话可能忽略 [已有会话的预填参数](https://github.com/avivsinai/agent-message-queue/pull/647)。桌面端没有草稿写入回执，「已打开 Codex」只指系统接受了打开请求。若聊天框为空，可粘贴剪贴板中的同一份原文。手动模式不会模拟按键，也不会回退到自动入队。
 
 工作台只在服务内存保存最近的推荐凭据和确认记录，每种最多 200 份。推荐凭据有效 6 小时，发送确认有效 10 分钟。服务重启后请重新搜索。某次提交状态不明时先检查会话，避免重复发送。
 
@@ -58,11 +58,13 @@ node server.mjs
 
 根目录的 [AGENTS.md](AGENTS.md) 提供部署指令。Codex 会优先自动安装 React Bits 预览，并根据其他来源的官方文档配置可用案例。公开仓库继续提供原创交互示意，下载的组件仅保存在被 Git 忽略的本地目录。安装需要网络，部分案例可能需要授权或手动适配。详见 [本地高保真预览](docs/local-previews.md)。
 
-## 在 Codex 中使用 Grill 问答
+## 从一个想法开始
 
-仓库的 `.agents/skills/motion-atlas/SKILL.md` 已随项目提供。在 Codex 中打开仓库，使用 `$motion-atlas`，或直接说「用 Motion Atlas 帮我 grill 一下这个页面的动效需求」。
+在 Codex 里只需使用 `$motion-atlas`。例如「$motion-atlas 我想做个网站」或「$motion-atlas 我想剪个视频」。打开工作台，选择「逐步提问」，输入同一句想法即可，无需输入 Skill 名称。
 
-Codex 会结合当前对话，每轮提出一个问题，等待你的回答。选材时查询同一份目录并给出官方链接、理由、位置和注意事项。需要看示意时，先启动网页工作台，再打开推荐中的本地预览链接。网页与对话共用目录和检索规则，模型生成的最终排序可能不同。
+两端共用 [Grill Me 访谈规则](.agents/skills/grill-me/SKILL.md)。每轮问一件事，接受序号、选项和自由回答。可以随时改口或要求「先看需求单」。核对范围、限制、待定事项和验收标准之后再确认。网页确认不会自动发送或执行。网站可继续匹配素材，其他任务可复制需求单，或用「交给 Codex」衔接相应工具。网页不会扫描本机素材或直接剪辑视频。
+
+查找指定案例、浏览分类和直接推荐仍可走选材流程。网页的本地模式能按基础问题记录回答，完整的动态访谈使用本机 Codex。独立使用通用访谈时也可以直接输入「$grill-me 我想策划一场读书会」。
 
 如需在其他项目中使用，在本仓库运行
 
@@ -70,7 +72,7 @@ Codex 会结合当前对话，每轮提出一个问题，等待你的回答。�
 npm run install:skill -- --global
 ```
 
-安装到 `~/.agents/skills/motion-atlas`。重新打开 Codex 对话以刷新 Skill。已有同名目录时脚本会停止。确认要替换现有文件后可追加 `--replace`。无需启动网页也能查询目录和获得官方链接。
+两个 Skill 将一同安装到 `~/.agents/skills/` 下。重新打开 Codex 对话以刷新 Skill。已有同名目录时脚本会在复制前停止，核对本机改动后可追加 `--replace`。只装通用访谈可追加 `--grill-only`。在 Codex 中使用无需启动网页。
 
 手动查询示例
 
@@ -133,7 +135,7 @@ npm test
 - `design-tools.mjs` 与 `design-engine.mjs` 保存设计工具目录、技术栈筛选和方案交接规则。
 - `interview.mjs` 提供本地问答与目录匹配。
 - `public/assets/preview.js` 管理预览挂载、重播和回退，`preview-health.js` 检测预览异常，`featured.js`、`studies.js` 与 `scenes.js` 绘制交互示意。
-- `.agents/skills/motion-atlas` 包含可独立使用的 Skill 和目录快照。
+- `.agents/skills/motion-atlas` 是主入口，包含选材目录和脚本。`.agents/skills/grill-me` 提供可独立使用的需求访谈。
 - `studio-v2` 保存官网 Demo 源码，`public/studio-v2` 保存可直接运行的构建结果。
 
 更新目录或检索规则后运行 `npm run sync:skill`。第三方许可见 [NOTICE.md](NOTICE.md) 和 Demo 的 `credits.txt`。

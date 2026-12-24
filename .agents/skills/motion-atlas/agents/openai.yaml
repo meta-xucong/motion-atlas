@@ -1,5 +1,5 @@
 interface:
   display_name: "Motion Atlas"
-  short_description: "按需选择前端设计工具与动效案例，实测桌面和手机并交付截图"
-  default_prompt: "用 $motion-atlas 帮我梳理页面需求，按项目技术栈选设计工具和动效，完成实现后实测桌面与手机并给出截图。"
+  short_description: "从一句想法开始，逐题确认网站、视频等任务需求，按需匹配前端设计素材"
+  default_prompt: "请用 $motion-atlas 逐题帮我想清楚要做的事，汇总需求后等我确认。"
 
