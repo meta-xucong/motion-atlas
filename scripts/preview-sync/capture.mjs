@@ -177,6 +177,19 @@ async function film(page,row,stage,clip,attempt,centered){
   }
   return {frames,fps:Math.max(6,Math.min(13,Math.round(1000*frames.length/(Date.now()-begin))))};
 }
+// Only the temporary public-site context uses the user's HTTPS proxy. The local
+// renderer and workbench never need a network proxy or a saved browser profile.
+export function captureProxy(env=process.env){
+  const raw=env.https_proxy||env.HTTPS_PROXY;
+  const bypass=(env.no_proxy||env.NO_PROXY||'').split(',').map(s=>s.trim()).filter(Boolean);
+  if(!raw||bypass.includes('*'))return;
+  try{
+    const url=new URL(raw);
+    if(!['http:','https:'].includes(url.protocol)||url.username||url.password||
+      url.pathname!=='/'||url.search||url.hash)return;
+    return {server:url.origin,bypass:['localhost','127.0.0.1',...bypass].join(',')};
+  }catch{return}
+}
 export async function capture(row,{browser,encoder},options){
   const {item,rule}=row;
   if(rule.skip||item.referenceKind==='restricted'||item.id.startsWith('au-icon-'))throw Error('无单独可录制的公开演示');
@@ -186,7 +199,7 @@ export async function capture(row,{browser,encoder},options){
     const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
     const shapes=item.id==='cu-svg-shapes-animated';
     const page=await browser.newPage({viewport:full?{width:840,height:526}:{width:1220,height:960},deviceScaleFactor:shapes||rule.static?2:full||item.sourceId==='magic'?1:.8,
-      colorScheme:shapes?'dark':'light',
+      colorScheme:shapes?'dark':'light',proxy:captureProxy(),
       acceptDownloads:false,serviceWorkers:'block',permissions:[],locale:'en-US',reducedMotion:'no-preference'});
     const close=()=>page.context().close().catch(()=>{});
     const timer=setTimeout(close,52000);

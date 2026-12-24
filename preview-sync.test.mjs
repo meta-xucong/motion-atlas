@@ -6,10 +6,20 @@ import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {argumentsFor,countBy,items,plan,recipe,root,sources,hash} from './scripts/preview-sync/plan.mjs';
 import {installed,save,validFile} from './scripts/preview-sync/storage.mjs';
-import {permitted,selector,crop,inFrame} from './scripts/preview-sync/capture.mjs';
+import {permitted,selector,crop,inFrame,captureProxy} from './scripts/preview-sync/capture.mjs';
 import {signature,measure} from './scripts/preview-sync/verify.mjs';
 import {actionFor,framing} from './scripts/preview-sync/gestures.mjs';
 import {difference} from './scripts/preview-sync/record.mjs';
+
+test('the public demo browser respects HTTPS proxy settings without copying login details',()=>{
+  assert.equal(captureProxy({}),undefined);
+  assert.deepEqual(captureProxy({https_proxy:'http://127.0.0.1:8080',no_proxy:'a.example, b.example'}),{
+    server:'http://127.0.0.1:8080',bypass:'localhost,127.0.0.1,a.example,b.example'
+  });
+  assert.equal(captureProxy({HTTPS_PROXY:'https://gateway.example',NO_PROXY:'*'}),undefined);
+  for(const raw of ['invalid','file:///local','http://user:secret@gateway.example','https://gateway.example/?token=example'])
+    assert.equal(captureProxy({HTTPS_PROXY:raw}),undefined);
+});
 
 test('a normal fresh installation starts with the same 77 cases as the recovery command',()=>{
   const options=argumentsFor(['--recovery']);
