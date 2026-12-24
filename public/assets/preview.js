@@ -403,14 +403,16 @@ function mount(host){
     setState(host,'loading');
     shadow.innerHTML='<style>:host{display:grid;place-items:center;color:#eee7da;background:#161413;font:13px system-ui}</style><span>正在载入官方演示…</span>';
     deadline=setTimeout(fail,18000);
-    import(official.prefix+'player.js').then(mod=>{
+    const synced=official.synced?.[id];
+    const player=synced?import('./synced.js'):import(official.prefix+'player.js');
+    player.then(mod=>{
       if(lifecycle.signal.aborted)return;
       release=mod.mount(host,shadow,item,official.prefix,mode=>{
         if(lifecycle.signal.aborted)return;
         if(mode==='error'){queueMicrotask(fail);return}
         clearTimeout(deadline);
         setState(host,mode);
-      });
+      },synced);
     }).catch(fail);
   }else if(item?.original || item?.study==='symbol'){
     setState(host,'loading');

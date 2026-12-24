@@ -8759,7 +8759,8 @@
       ],
       "url": "https://www.cult-ui.com/docs/components/agent-suggest-card-stack",
       "preview": false,
-      "study": "media"
+      "study": "media",
+      "referenceKind": "static"
     },
     {
       "id": "cu-ai-blob-warp",

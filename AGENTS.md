@@ -5,10 +5,10 @@
 当用户要求 Codex 安装、配置或部署 Motion Atlas 时，自动执行本地高保真预览配置。无需用户逐个提供组件地址。
 
 1. 先阅读 README.md 和 docs/local-previews.md，运行 npm ci，检查 Node 和本机 Codex CLI。
-2. 新部署且尚无 .local-motion/entries.jsx 时，运行 npm run setup:local 下载 React Bits 官方注册表组件。已有配置时保留现有文件并合并新增案例。根据 resources.json 的 preview=true 条目及用户指定范围，从每条记录的官方文档查找安装方式、示例参数和许可。优先处理公开可用且允许本地使用的组件。只从官方源或官方包安装，付费组件仅在用户已有授权时安装。
-3. 在被 Git 忽略的 .local-motion/ 中建立独立的本地组件适配。按官方示例配置真实组件，生成 entries.jsx 和 components.json。不要把受限源码、依赖或编译产物复制到公共目录。
-4. 执行 npm run build:local，再运行 npm test 和 npm start。打开工作台，检查案例预览是否实际运行、交互是否与官网示例一致。按需修正适配。失败时保留原创示意并记录原因。
-5. 在完成说明中列出已接入的案例、未接入的原因、启动地址。检查 git status，确保 .local-motion/ 不会进入提交。不要自动提交本地第三方源码。
+2. 运行 `npm run setup:local -- --dry-run`。按用户限定的范围处理，未指定范围时使用整个 resources.json。检查来源许可与使用范围。不要把 preview 字段当成全库过滤条件。
+3. 运行 `npm run setup:local`。用户只指定部分案例或来源时追加 `-- --ids ID1,ID2` 或 `-- --sources rb,au`。即使已有 entries.jsx 也要运行增量补齐。工具自动下载独立依赖、构建组件、按需录制公开演示并验收。保留已有定制组件、官网实拍和个人收藏。不要更改登录状态，不获取受限内容，不把下载或录制的文件移入公共目录。
+4. 等待命令完成，查看 `.local-motion/sync/report.json`。遇到中断或临时网络故障，排除问题后按原范围重跑。有缺口时核对官方示例和触发动作，修好后用 `--ids` 定向重试。未通过检查的项目保留原创示意。只有手工修改 entries.jsx 或 components.json 后才需要 `npm run build:local`。
+5. 执行 `npm test`，启动 `npm start` 或复用已运行的工作台。在浏览器中抽查代表性案例，确认卡片、放大预览和实际交互，必要时用 `npm run audit:local -- --ids ID1,ID2` 复验。向用户提供启动地址、保留数、新增数、跳过与需复查原因、报告路径。检查 git status，确保 .local-motion/ 不会进入提交。不要把计划数量或编译数量当作验收通过数量。
 
 普通的 npm ci 或 npm start 保持可用。没有本地组件时工作台继续展示原创示意。用户可以随时要求补装指定案例或重建本地预览。
 
