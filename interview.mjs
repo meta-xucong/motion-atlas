@@ -1,3 +1,4 @@
+import {userSearchText} from './resource-search.mjs';
 const questions = {
   scene: {
     question: '这些动效主要用在哪类页面或区域？',
@@ -17,7 +18,26 @@ const questions = {
   }
 };
 
-export function localInterview(transcript, catalog, localMatch) {
+export function requestedCount(text) {
+  const digits={'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+  const counts=text.matchAll(/(\d+|二十|十[一二三四五六七八九]?|[一两二三四五六七八九])\s*(款|种|个|项|例)/g);
+  let limit=20;
+  for(const match of counts){
+    const [,token,unit]=match;
+    const before=text.slice(0,match.index).trimEnd();
+    const after=text.slice(match.index+match[0].length).trimStart();
+    // “做一个漂亮的网站” describes the project, not the number of results.
+    if(/^(?:问题|页面|网站|官网|项目|作品集|产品|应用|选项)/.test(after))continue;
+    if(!/(?:推荐|给我|给出|找|来|只要|挑|选|展示|需要|列出|要)$/.test(before)
+      && !/^(?:案例|推荐|示例|动效|特效|方案|组件|效果|素材)/.test(after)
+      && before && (unit==='个'||/^(?:一|1)$/.test(token)))continue;
+    const n=digits[token]||Number(token)||(token.startsWith('十')?10+digits[token.slice(1)]:20);
+    limit=Math.min(n,20);
+  }
+  return limit;
+}
+
+export function localInterview(transcript, catalog, localMatch,options={}) {
   const users = [];
   let previous;
   for (const m of transcript) {
@@ -28,10 +48,10 @@ export function localInterview(transcript, catalog, localMatch) {
         ? previous.options[Number(choice[1])-1] + ' ' + m.content : m.content);
     }
   }
-  const text = users.join(' ');
+  const text = userSearchText(transcript);
   const asked = transcript.filter(m => m.role === 'assistant' && m.focus && m.focus !== 'none').map(m => m.focus);
   const more = /更多|下一批|再来|继续推荐|换一批/.test(users.at(-1) || '');
-  const direct = more || /直接推荐|直接给|不用问|跳过提问|马上推荐|先推荐/.test(text);
+  const direct = options.direct || more || /直接推荐|直接给|不用问|跳过提问|马上推荐|先推荐/.test(users.at(-1)||'');
   const known = {
     scene: /官网|落地页|首页|后台|仪表盘|聊天|对话|生成界面|营销|产品页|dashboard|landing/i.test(text),
     style: /简洁|克制|科技|未来|活泼|有趣|高级|质感|品牌|柔和|极简|暗色|明亮|炫酷/i.test(text),
@@ -40,7 +60,7 @@ export function localInterview(transcript, catalog, localMatch) {
   };
   const focus = ['scene','style','stack','motion'].find(k => !known[k] && !asked.includes(k));
   if (!direct && focus && asked.length < 3) {
-    return { phase:'ask', focus, ...questions[focus], summary:'已记录当前想法，继续确认影响选材的需求。', matches:[] };
+    return { phase:'ask', focus, ...questions[focus], summary:'按本地问答继续缩小范围。', matches:[] };
   }
   const placement = {
     hero:'品牌首屏或章节开头', text:'标题或短文案', background:'页面背景',
@@ -48,11 +68,11 @@ export function localInterview(transcript, catalog, localMatch) {
   };
   const shown = new Set(transcript.filter(m=>m.role==='assistant').flatMap(m=>m.shownIds || []));
   const candidates = more ? catalog.filter(x=>!shown.has(x.id)) : catalog;
-  const matches = localMatch(text, candidates).slice(0,20).map(m => {
+  const matches = localMatch(text,candidates).slice(0,requestedCount(text)).map(m => {
     const item = catalog.find(x => x.id === m.id);
-    return { id:m.id, reason:item.description, placement:placement[item.category],
+    return { id:m.id, reason:m.reason||item.description, placement:placement[item.category],
       tradeoff:'本地规则匹配，请结合项目性能和授权核对。' };
   });
   return { phase:'recommend', focus:'none', question:'', options:[],
-    summary:matches.length ? '以下根据已提供的信息进行本地规则匹配，Codex 当前不可用。' : '当前目录中的案例已全部展示，可以调整偏好重新匹配。', matches };
+    summary:matches.length ? '根据已提供的条件，从本地目录中匹配。' : '当前目录中的案例已全部展示，可以调整偏好重新匹配。', matches };
 }

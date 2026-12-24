@@ -14,4 +14,4 @@
 
 ## 修改项目
 
-更新 resources.json 或 resource-search.mjs 后运行 npm run sync:skill。运行 npm test。公共仓库中的预览须保持原创实现，第三方许可见 NOTICE.md。
+更新 resources.json、resource-search.mjs、design-tools.mjs 或 design-engine.mjs 后运行 npm run sync:skill。运行 npm test。设计工具目录用于选型，按目标项目需要检查和配置依赖。公共仓库中的预览须保持原创实现，第三方许可见 NOTICE.md。

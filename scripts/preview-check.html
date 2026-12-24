@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion Atlas · 预览检查</title>
+<style>
+  *{box-sizing:border-box}body{background:#f5f2ec;color:#1b1917;font:15px/1.6 system-ui;max-width:1100px;margin:4vh auto;padding:0 20px}
+  h1{font:40px serif;letter-spacing:-1px}a{color:#815537}button{font:inherit;padding:.5em 1em;border-radius:30px;background:#151411;color:#fff;border:none;cursor:pointer}
+  button:disabled{opacity:.5}#cases{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .sample{min-width:0;height:clamp(80px,21vh,180px);background:#100f0e;color:#f5f2ec;position:relative;overflow:hidden}
+  .sample div{height:100%}small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bad{color:#ab340b}section{position:sticky;top:0;background:#f5f2ec;z-index:1;padding:5px 0}
+  .pager{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pager[hidden],body.review> :is(h1,p,a),body.review section>button,body.review #status{display:none}
+  body.review{margin-block:0;max-width:1320px;padding:0 10px}
+  .pager button,select{font:14px system-ui;padding:8px 14px}
+  .pager select{max-width:44vw;background:white;border:1px solid #ccc;border-radius:6px}
+  .review .sample{height:clamp(96px,calc((100svh - 158px) / 3),280px)}
+  .review small{padding-left:5px}
+  .review #cases{margin-top:8px}
+  .narrow .sample{max-width:240px;height:155px}
+  body.review #narrowLabel{display:none}
+  @media(max-width:760px){#cases{grid-template-columns:repeat(2,1fr)}.pager{gap:5px}.pager button{padding:7px 10px}}
+  @media(max-width:500px){#cases{grid-template-columns:1fr}.review .sample{height:clamp(135px,calc((100svh - 200px) / 3),240px)}}
+</style>
+<a href="/">返回工作台</a>
+<h1>预览检查</h1>
+<p>逐批检查画布亮度、图层尺寸、主要内容裁切和动画变化。请保持本页可见。需要核对视觉效果时，点「逐页复查」或在报告中打开单项。</p>
+<section>
+<button id="local">检查本地组件</button> <button id="public">检查原创预览</button> <button id="review">逐页复查</button> <button id="stop" disabled>停止</button>
+<label id="narrowLabel"><input type="checkbox" id="narrow"> 窄卡片（240px）</label>
+<div hidden class="pager" id="pager">
+<button id="back">返回检查</button>
+<select aria-label="预览版本" id="version"><option value="local">本地组件</option><option value="public">原创预览</option></select>
+<button id="prev">上一页</button><select aria-label="复查页码" id="page"></select><button id="next">下一页</button>
+<button id="replay">重播本页</button></div>
+<p id="status" role="status">读取目录…</p>
+<div id="cases"></div>
+</section>
+<ol id="errors"></ol><ol id="manual"></ol>
+<script type="module">
+import {previewCatalog,mountPreviews,disposePreviews,getPreviewMode} from '/assets/preview.js';
+import {frameProblem,canvasBackgrounds,sampleCanvas,blankBackground,visiblyChanged} from '/assets/preview-health.js';
+const $=id=>document.getElementById(id);
+const all=(await (await fetch('/resources.json')).json()).items;
+for(const item of all)previewCatalog.set(item.id,item);
+const local=all.filter(item=>getPreviewMode(item.id)==='local');
+const ready=all.filter(item=>item.preview||item.study);
+const cases=$('cases');
+$('narrow').onchange=()=>cases.classList.toggle('narrow',$('narrow').checked);
+let running=false;
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+$('status').textContent='目录 '+all.length+' 条 · 本地组件 '+local.length+' 个 · 原创预览 '+ready.length+' 个';
+$('local').disabled=!local.length;
+$('stop').onclick=()=>{running=false};
+// Sample in the display frame, before a WebGL implementation discards its back buffer.
+const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+function batch(group,localMode,links=false){
+  disposePreviews(cases);cases.replaceChildren();
+  for(const item of group){
+    const cell=document.createElement('div'),frame=document.createElement('div'),host=document.createElement('div'),caption=document.createElement('small');
+    cell.style.minWidth='0';frame.className='sample';
+    host.dataset.preview=item.id;host.dataset.original=String(!localMode);
+    if(links){
+      const a=document.createElement('a');
+      a.href='/?case='+encodeURIComponent(item.id)+(localMode?'':'&original=1');a.target='_blank';a.rel='noopener';
+      a.textContent=item.name;caption.append(a,' · '+item.source);
+    }else caption.textContent=item.name;
+    frame.append(host);cell.append(frame,caption);cases.append(cell);
+  }
+  mountPreviews(cases);
+}
+const page=$('page'),version=$('version');
+if(!local.length){version.value='public';version.options[0].disabled=true}
+let perPage;
+function openPage(){
+  const start=Number(page.value), list=version.value==='local'?local:ready;
+  $('prev').disabled=!start;$('next').disabled=start+perPage>=list.length;
+  batch(list.slice(start,start+perPage),version.value==='local',true);
+}
+function review(){
+  if(running)return;
+  document.body.classList.add('review');$('pager').hidden=false;
+  window.scrollTo(0,0);
+  perPage=innerWidth<=500?3:version.value==='local'?6:innerWidth<=760?6:9;
+  const list=version.value==='local'?local:ready;
+  page.replaceChildren();
+  for(let i=0;i<list.length;i+=perPage)page.add(new Option((i+1)+'–'+Math.min(i+perPage,list.length)+' / '+list.length+'　'+list[i].name,i));
+  openPage();
+}
+$('prev').onclick=()=>{page.selectedIndex--;openPage()};
+$('next').onclick=()=>{page.selectedIndex++;openPage()};
+$('replay').onclick=page.onchange=openPage;
+$('review').onclick=version.onchange=review;
+$('back').onclick=()=>{
+  disposePreviews(cases);cases.replaceChildren();$('pager').hidden=true;
+  document.body.classList.remove('review');
+};
+function sample(host){
+  const root=host.shadowRoot;
+  if(!root)return null;
+  const canvas=root.querySelector('canvas');
+  if(canvas && canvas.width && canvas.height)return sampleCanvas(canvas,{keepPixels:host.dataset.mode==='study'||host.dataset.mode==='own'});
+  const signature=[...root.querySelectorAll('*:not(style,link)')].map(el=>{
+    const s=getComputedStyle(el);
+    return [el.getAttribute('style'),el.getAttribute('d'),el.getAttribute('transform'),el.getAttribute('startOffset'),
+      el.getAttribute('x1'),el.getAttribute('y1'),el.getAttribute('data-state'),el.textContent.slice(0,32),
+      s.transform,s.filter,s.opacity,s.backgroundPosition,s.color,s.clipPath,el.scrollTop].join(',');
+  }).join('|');
+  const animated=root.getAnimations().filter(a=>a.playState==='running'&&a.effect?.getComputedTiming().progress!=null)
+    .map(a=>a.effect.getComputedTiming().progress).join(',');
+  return {signature:signature+'|'+animated};
+}
+function verify(host,localMode){
+  const mode=host.dataset.mode, root=host.shadowRoot;
+  if(!root||!mode||mode==='loading')return '未挂载或仍在载入';
+  if(mode==='fallback'||mode==='unavailable'||(localMode && mode!=='local'))return '组件未就绪，已切换示意';
+  if(![...root.querySelectorAll('canvas,img,svg,figure,.local-stage,.pages')].some(el=>el.clientWidth>5 && el.clientHeight>5))return '未发现可见内容';
+  for(const img of root.querySelectorAll('img'))if(!img.naturalWidth)return '图片未加载';
+  const stage=root.querySelector('.local-stage');
+  if(stage)return frameProblem(host.dataset.preview,stage);
+}
+async function run(localMode){
+  if(running)return;
+  running=true;
+  const list=localMode?local:ready;
+  $('local').disabled=$('public').disabled=$('review').disabled=$('narrow').disabled=true;
+  $('stop').disabled=false;
+  $('errors').replaceChildren();$('manual').replaceChildren();
+  window.scrollTo(0,0);
+  let count=0,bad=0,still=0;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function summary(){return count+' / '+list.length+' · 加载异常 '+bad+' 项 · '+(reduced?'已按系统偏好跳过动态检查':'未检测到变化 '+still+' 项')}
+  $('status').textContent='开始检查 · '+summary();
+  const caseUrl=id=>'/?case='+encodeURIComponent(id)+(localMode?'':'&original=1');
+  function manual(id){
+    still++;
+    const row=document.createElement('li'),a=document.createElement('a');
+    a.href=caseUrl(id);a.target='_blank';a.rel='noopener';a.textContent=id;
+    row.append(a,' · 未检测到变化，请尝试悬停、滚动或点击');$('manual').append(row);
+  }
+  function report(id,problem){
+    bad++;
+    const row=document.createElement('li'),a=document.createElement('a');
+    row.className='bad';a.href=caseUrl(id);a.target='_blank';a.rel='noopener';a.textContent=id;
+    row.append(a,' · '+problem);$('errors').append(row);
+  }
+  const runtimeError=()=>report(cases.querySelector('[data-preview]')?.dataset.preview||'','本批次发生运行时错误');
+  window.addEventListener('error',runtimeError);
+  window.addEventListener('unhandledrejection',runtimeError);
+  try{
+    const columns=innerWidth<=500?1:innerWidth<=760?2:3;
+    const size=columns*(innerHeight<650?1:!localMode&&innerHeight>=860?3:2);
+    const top=cases.parentNode.getBoundingClientRect().top+scrollY;
+    window.scrollTo(0,top);
+    for(let i=0;i<list.length&&running;){
+      const group=[];
+      // Keep parallel GPU work bounded on integrated graphics.
+      let heavy=0;
+      while(group.length<size&&i<list.length){
+        if(localMode&&canvasBackgrounds.has(list[i].id)&&++heavy>3)break;
+        group.push(list[i++]);
+      }
+      batch(group,localMode);
+      await delay(localMode?170:65);
+      const hosts=[...cases.querySelectorAll('[data-preview]')];
+      for(let poll=0;poll<32 && running && hosts.some(el=>!el.dataset.mode||el.dataset.mode==='loading');poll++)await delay(230);
+      const samples=hosts.map(()=>[]);
+      const capture=async()=>{
+        await frame();
+        hosts.forEach((host,i)=>{const value=sample(host);if(value)samples[i].push(value)});
+      };
+      await capture();
+      const unchanged=group=>!group.some(v=>visiblyChanged(group[0],v));
+      if(!reduced){
+        await delay(localMode?650:280);await capture();
+        if(samples.some(unchanged)&&running){
+          if(localMode){
+            for(let k=0;k<6&&running&&samples.some(unchanged);k++){await delay(380);await capture()}
+          }else{
+            await delay(650);await capture();
+            if(samples.some(unchanged)&&running){await delay(700);await capture()}
+          }
+        }
+      }
+      for(const [index,host] of hosts.entries()){
+        if(!running)break;
+        const failure=verify(host,localMode);
+        const group=samples[index];
+        if(failure)report(host.dataset.preview,failure);
+        else if(localMode&&canvasBackgrounds.has(host.dataset.preview)&&blankBackground(host.dataset.preview,group))report(host.dataset.preview,'背景画布过暗或内容过少');
+        else if(!localMode && !group.length)report(host.dataset.preview,'未读到预览画面');
+        else if(!localMode && group.length && group.every(v=>v.contrast<52))report(host.dataset.preview,'画布缺少对比度');
+        else if(!reduced && unchanged(group))manual(host.dataset.preview);
+        count++;
+      }
+      disposePreviews(cases);
+      $('status').textContent=summary();
+    }
+    $('status').textContent=(running?'检查完成':'已停止')+' · '+summary();
+  }finally{
+    disposePreviews(cases);cases.replaceChildren();running=false;
+    window.removeEventListener('error',runtimeError);window.removeEventListener('unhandledrejection',runtimeError);
+    $('local').disabled=!local.length;$('narrow').disabled=$('review').disabled=$('public').disabled=false;$('stop').disabled=true;
+  }
+}
+$('public').onclick=()=>run(false);
+$('local').onclick=()=>run(true);
+</script></html>

@@ -1,11 +1,27 @@
 // Original Motion Atlas visual studies. These are illustrative interpretations,
 // not upstream component implementations.
 import { studyFor } from './studies.js';
+import {iconFor} from './catalog-art.js';
+import { loadOriginal } from './original-scene.js';
+import { drawScene } from './scenes.js';
+import { createFeature,featured } from './featured.js';
+import { canvasBackgrounds,frameProblem,sampleCanvas,blankBackground } from './preview-health.js';
 const hosts=new Map();
 export const previewCatalog = new Map();
-const localIds=new Set(await fetch('/api/local-previews').then(r=>r.json()).then(x=>x.ids).catch(()=>[]));
-export const getPreviewMode=id=>localIds.has(id)?'local':'illustration';
-let localRuntime;
+const localIds=new Set(await fetch('/api/local-previews',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).then(x=>x.ids).catch(()=>[]));
+export const getPreviewMode=id=>localIds.has(id)?'local':previewCatalog.get(id)?.original?'own':previewCatalog.get(id)?.study?'study':'illustration';
+let localRuntime,importAttempt=0;
+function loadLocal(){
+  if(!localRuntime){
+    const src='/local-motion/preview.js'+(importAttempt?'?attempt='+importAttempt:'');
+    localRuntime=import(src).catch(error=>{
+      localRuntime=null;
+      importAttempt++;
+      throw error;
+    });
+  }
+  return localRuntime;
+}
 const hash=s=>Array.from(s).reduce((v,c)=>(v*31+c.charCodeAt(0))>>>0,7);
 const tau=Math.PI*2;
 const css=`
@@ -13,6 +29,9 @@ const css=`
   canvas{display:block;width:100%;height:100%}
   button{position:absolute;bottom:12px;right:12px;background:#0b0a09ab;color:#fff9f0;border:1px solid #fff7ea66;border-radius:30px;font:12px system-ui;padding:6px 12px;cursor:pointer}
   button:focus-visible{outline:2px solid white}
+  button.compact{width:32px;height:32px;padding:0;display:grid;place-items:center;border-color:#ffffff55;backdrop-filter:blur(8px)}
+  button.compact:after{content:"";display:block;height:10px;width:4px;border-inline:2px solid currentColor}
+  button.compact[data-paused=true]:after{width:0;height:0;border:6px solid transparent;border-left:9px solid currentColor;border-right:0;margin-left:2px}
 `;
 
 // Three studies on the same objects as the Studio gallery. Light is driven by
@@ -36,6 +55,14 @@ function mountPhoto(host,shadow,[file,effect]){
     :host([data-size=large]) .tilt{width:min(85cqw,111cqh);height:min(66cqw,86cqh);margin:auto;box-shadow:0 22px 45px #07060687}
     :host([data-size=large]) .active .tilt{transform:rotateX(var(--rx)) rotateY(var(--ry))}
     @keyframes sweep{to{background-position:-10% 0}}
+    @keyframes pass{0%{background-position:110% 0}44%,100%{background-position:-10% 0}}
+    @keyframes tilt{0%,100%{transform:scale(1.09) rotateX(5deg) rotateY(-8deg)}50%{transform:scale(1.09) rotateX(-5deg) rotateY(8deg)}}
+    @keyframes glow{from{transform:translate(-17%,6%)}to{transform:translate(17%,-6%)}}
+    @media(prefers-reduced-motion:no-preference){
+      .playing:not(.active) .glare:after{animation:pass 4s ease-in-out infinite}
+      .playing:not(.active) .tilt{animation:tilt 5s ease-in-out infinite}
+      .playing:not(.active) .spot:after{inset:-30%;opacity:1;animation:glow 2.4s ease-in-out infinite alternate}
+    }
     @media(prefers-reduced-motion:reduce){figure,.active .tilt,:host([data-size=large]) .active .tilt{transition:none;transform:none}.active .glare:after{animation:none;background-position:50%}}
   </style><div><figure class="${effect}"><img alt="" draggable="false" src="/studio-v2/${file}.webp"></figure></div>`;
   const panel=shadow.querySelector('div');
@@ -52,7 +79,8 @@ function mountPhoto(host,shadow,[file,effect]){
   const reset=()=>panel.classList.remove('active');
   for(const event of ['pointerenter','pointerdown','pointermove'])host.addEventListener(event,point,opt);
   for(const event of ['pointerleave','pointercancel'])host.addEventListener(event,reset,opt);
-  return {visibility(v){if(!v)reset()},dispose(){events.abort();shadow.replaceChildren()}};
+  panel.classList.add('playing');
+  return {visibility(v){panel.classList.toggle('playing',v);if(!v)reset()},dispose(){events.abort();shadow.replaceChildren()}};
 }
 function mountScroll(host,shadow,id){
   const large=host.dataset.size==='large';
@@ -133,48 +161,69 @@ function mountIllustration(host){
   shadow.innerHTML='<style>'+css+'</style><canvas aria-hidden="true"></canvas><button type="button">暂停</button>';
   const canvas=shadow.querySelector('canvas'), ctx=canvas.getContext('2d'), button=shadow.querySelector('button');
   const id=host.dataset.preview, seed=hash(id), hue=[32,198,226,13,268,166][seed%6];
+  const feature=createFeature(id);
   const item=previewCatalog.get(id), name=item?.name || (id==='rb-aurora'?'Aurora':id.split('-').slice(1).join(' '));
+  const compact=feature||item?.study||item?.original;
+  if(compact)button.className='compact';
   const category=item?.category || (id==='rb-aurora'?'background':'text');
   const kind=/particle|star|spark|snow|confetti|galaxy|dust/i.test(id+' '+name)?'particles':
     /orbit|sphere|orb|circle|ring|radar|ripple/i.test(id+' '+name)?'orbit':
     /beam|laser|light|ray|shine|glow/i.test(id+' '+name)?'beam':
     /wave|silk|aurora|plasma|fluid|gradient|flow/i.test(id+' '+name)?'wave':category;
-  let w=1,h=1,frame=0,time=.4,last=0,visible=true,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let px=.5,py=.5,click=-10,active=false;
-  const study=studyFor(id,category);
+  const letters=category==='text'&&!item?.study&&!item?.original;
+  // Start in the middle of the action, not the long rest between cycles.
+  const startTime=id==='rb-rotating-text' ? .08 : id==='rb-click-spark' ? .15 :
+    item?.study==='button' ? .16 : item?.study ? .43 : letters ? .42 : 1.25;
+  let w=1,h=1,frame=0,time=startTime,last=0,visible=true,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let px=.5,py=.5,click=-10,active=false,held=false;
+  const history=[];
+  let presses=0;
+  const study=item?.study||item?.original ? drawScene : studyFor(id,category);
   const events=new AbortController(),opt={signal:events.signal};
   function resize(){
     w=Math.max(1,host.clientWidth);h=Math.max(1,host.clientHeight);
-    const d=Math.min(devicePixelRatio||1,1.6);
+    const d=Math.min(devicePixelRatio||1,1.6,Math.sqrt(950000/(w*h)));
     canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
     ctx.setTransform(d,0,0,d,0,0);draw();
   }
   const color=(l,a=1,shift=0)=>'hsla('+((hue+shift)%360)+',85%,'+l+'%,'+a+')';
   function draw(){
     const t=time, m=Math.min(w,h);
+    if(feature){
+      ctx.save();
+      try{feature.paint({ctx,w,h,t,px,py,click,held,active})}finally{ctx.restore()}
+      return;
+    }
     const bg=ctx.createLinearGradient(0,0,w,h);
     bg.addColorStop(0,'#0b0a09');bg.addColorStop(1,'hsl('+hue+',36%,14%)');
     ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
     ctx.lineWidth=1;
     if (study) {
-      study({ctx,w,h,t,px,py,color,id,click,active});
+      ctx.save();
+      try {study({ctx,w,h,t,px,py,color,id,click,active,held,history,presses,item,seed})} finally {ctx.restore()}
     }else if(category==='text' && !id.includes('circular')){
       ctx.textAlign='center';ctx.textBaseline='middle';
       const value=id==='rb-count-up'?Math.round(2400*(1-(1-(t%5)/5)**3)).toLocaleString() :
-        id==='rb-rotating-text'?['Motion','Design','Atlas'][Math.floor(t/3)%3]:name;
+        id==='rb-rotating-text'?['Motion','Design','Atlas'][Math.floor(t/2.5)%3]:name;
       const size=Math.min(w/Math.max(5,value.length)*1.54,m*.34);
       ctx.font='500 '+size+'px Georgia,serif';
       const shine=/shiny|shimmer|gradient/.test(id);
       const spacing=ctx.measureText(value).width;
       let offset=(w-spacing)/2;
       for(let i=0;i<value.length;i++){
-        const char=ctx.measureText(value[i]).width, phase=(t*.34-i*.026+5)%1;
+        const char=ctx.measureText(value[i]).width;
+        const phase=id==='rb-rotating-text'?t/2.5%1:(t*.34-i*.026+5)%1;
         const lift=Math.sin(phase*tau);
         const opacity=paused||shine ? 1 : Math.min(1,phase*7,(1-phase)*9);
         if(!paused && id==='rb-text-type' && i>=1+t*5%(value.length+5))continue;
         ctx.fillStyle=color(shine?70+25*lift:87,opacity);
         ctx.save();ctx.translate(offset+char/2,h*.5);
-        if(/fold|roll/.test(id))ctx.scale(1,opacity);
+        if(/fold/.test(id))ctx.scale(1,opacity);
+        if(/roll|rotating/.test(id)){
+          ctx.rotate((1-opacity)*.26);
+          ctx.translate(0,(1-opacity)*size*(phase<.5?1:-1));
+        }
+        if(/split-text|text-effect/.test(id))ctx.translate((1-opacity)*(i%2?-1:1)*size*.7,0);
         if(id==='rb-text-pressure')ctx.scale(1,1+Math.exp(-.5*Math.abs(px*value.length-i)));
         if(id==='rb-curved-loop')ctx.translate(0,Math.cos(t+i*.45)*size*.48);
         if(id==='rb-echo-text'){
@@ -186,7 +235,7 @@ function mountIllustration(host){
           ctx.shadowColor='#ff6055';ctx.shadowOffsetX=3;
         }
         if(id==='rb-true-focus' && (i<5)!==(Math.floor(t*.84)%2===0))ctx.filter='blur(4px)';
-        if(id.includes('blur') && opacity<1)ctx.filter='blur('+((1-opacity)*7)+'px)';
+        if(/blur|text-effect/.test(id) && opacity<1)ctx.filter='blur('+((1-opacity)*7)+'px)';
         const scramble=/scramble|shuffle|decrypted/.test(id)&&opacity<.9;
         if(id==='rb-stroke-text'){
           ctx.strokeStyle=color(76);ctx.setLineDash([size*.54,size*.09]);ctx.lineDashOffset=t*22;
@@ -252,55 +301,184 @@ function mountIllustration(host){
   }
   function tick(now){
     frame=0;if(!visible||document.hidden)return;
-    if(!paused){if(last)time+=Math.min(.06,(now-last)/1000);last=now;draw();frame=requestAnimationFrame(tick);}
+    if(!paused){
+      if(!last||now-last>=(feature?1000/50:item?.study&&host.dataset.size!=='large'?1000/36:0)){
+        if(last)time+=Math.min(item?.study||item?.original?.renderer||id==='rb-click-spark' ? .32 : .095,(now-last)/1000)*(held&&id==='rb-hyperspeed'?2.8:1);
+        last=now;draw();
+      }
+      frame=requestAnimationFrame(tick);
+    }
     else {last=0;draw();}
   }
   function sync(){cancelAnimationFrame(frame);frame=0;last=0;if(visible&&!document.hidden)frame=requestAnimationFrame(tick);}
-  button.textContent=paused?'播放':'暂停';
-  button.addEventListener('click',()=>{paused=!paused;button.textContent=paused?'播放':'暂停';sync()},opt);
+  function label(){
+    button.title=paused?'播放':'暂停';button.setAttribute('aria-label',button.title);
+    button.dataset.paused=String(paused);button.textContent=compact?'':button.title;
+  }
+  label();
+  button.addEventListener('click',()=>{paused=!paused;label();sync()},opt);
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',e=>{paused=e.matches;label();sync()},opt);
   function point(e){
     const r=host.getBoundingClientRect();
-    active=true;px=(e.clientX-r.left)/r.width;py=(e.clientY-r.top)/r.height;
+    active=true;px=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));py=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));
+    if(item?.study==='path'){history.push({x:px,y:py});if(history.length>42)history.shift()}
     if(paused)draw();
   }
   canvas.addEventListener('pointermove',point,opt);
-  canvas.addEventListener('pointerleave',()=>{active=false;px=py=.5;if(paused)draw()},opt);
-  canvas.addEventListener('pointerdown',e=>{click=time;point(e);draw()},opt);
+  if(host.dataset.size==='large'&&['slider','split','path','drag','swipe','plot'].includes(item?.study))canvas.style.touchAction='none';
+  if(item?.original&&host.dataset.size==='large')canvas.style.touchAction='none';
+  if(['depth','scroll'].includes(item?.study) && host.dataset.size==='large'){
+    canvas.style.touchAction='none';
+    canvas.addEventListener('wheel',e=>{
+      e.preventDefault();
+      const from=active?py:.5+.48*Math.sin(time*.86-1.1);
+      active=true;
+      py=Math.min(1,Math.max(0,from+e.deltaY*(e.deltaMode===1?16:1)/Math.max(h,260)));
+      draw();
+    },{...opt,passive:false});
+  }
+  function leave(){history.length=0;active=held=false;px=py=.5;if(paused)draw()}
+  canvas.addEventListener('pointerleave',leave,opt);
+  canvas.addEventListener('pointercancel',leave,opt);
+  canvas.addEventListener('pointerup',()=>{held=false},opt);
+  canvas.addEventListener('pointerdown',e=>{held=true;click=time;presses++;point(e);draw()},opt);
   document.addEventListener('visibilitychange',sync,opt);
   const ro=new ResizeObserver(resize);ro.observe(host);resize();sync();
-  return {visibility(v){visible=v;sync()},dispose(){cancelAnimationFrame(frame);ro.disconnect();events.abort();shadow.innerHTML=''}};
+  return {visibility(v){visible=v;sync()},dispose(){cancelAnimationFrame(frame);ro.disconnect();events.abort();feature?.dispose();shadow.innerHTML=''}};
+}
+function setState(host,mode){
+  host.dataset.mode=mode;
+  host.dispatchEvent(new CustomEvent('previewstate',{bubbles:true,detail:mode}));
+}
+const observed=new WeakSet();
+function hasContent(stage){
+  if(!stage?.firstElementChild || /预览(暂)?不可用/.test(stage.textContent))return false;
+  for(const el of stage.querySelectorAll('*')){
+    const rect=el.getBoundingClientRect();
+    if(rect.width<3||rect.height<3)continue;
+    const style=getComputedStyle(el);
+    if(style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)continue;
+    if(el.localName==='canvas' && el.width>1 && el.height>1)return true;
+    if(el.matches('.stage-viewport,.stage-content,.stage-hint'))continue;
+    if(el.localName==='svg'||(el.localName==='img'&&el.naturalWidth) || style.backgroundImage!=='none' ||
+      [...el.childNodes].some(n=>n.nodeType===3 && n.textContent.trim()))return true;
+  }
+  return false;
 }
 function mount(host){
-  if(!localIds.has(host.dataset.preview))return mountIllustration(host);
+  const id=host.dataset.preview;
   const shadow=host.shadowRoot||host.attachShadow({mode:'open'});
-  shadow.innerHTML='<style>:host{display:block;width:100%;height:100%;overflow:hidden;color:#eeeaff;font:600 24px system-ui}.local-stage{width:100%;height:100%;position:relative;overflow:hidden;display:grid;place-items:center}.atlas-sample-card{padding:20px 32px}</style><link rel="stylesheet" href="/local-motion/preview.css"><div class="local-stage"></div>';
-  const stage=shadow.querySelector('.local-stage');
-  let dispose,dead=false,fallback;
-  function fail(){
-    if(dead||fallback)return;
-    dispose?.();dispose=null;
-    fallback=mountIllustration(host);
-    const notice=document.createElement('span');
-    notice.textContent='组件加载失败 · 原创示意';
-    notice.style.cssText='position:absolute;top:8px;left:8px;background:#14120ee8;color:#fff9f0;border-radius:12px;padding:4px 8px;font:11px system-ui;pointer-events:none';
-    shadow.append(notice);
+  const lifecycle=new AbortController();
+  let release,example,deadline,probe,healthFrame;
+  const disposeLocal=()=>{
+    clearTimeout(deadline);
+    clearTimeout(probe);
+    cancelAnimationFrame(healthFrame);
+    lifecycle.abort();
+    release?.();release=null;
+  };
+  function illustrate(failed=false){
+    if(lifecycle.signal.aborted)return;
+    disposeLocal();
+    try{
+      example=mountIllustration(host);
+      setState(host,failed?'fallback':previewCatalog.get(id)?.original?'own':previewCatalog.get(id)?.study?'study':'illustration');
+    }catch{
+      shadow.innerHTML='<span style="color:#efe6db;display:grid;place-items:center;height:100%">预览加载失败，请打开官方案例</span>';
+      setState(host,'unavailable');
+    }
   }
-  localRuntime ||= import('/local-motion/preview.js');
-  localRuntime.then(runtime=>{
-    if(dead)return;
-    dispose=runtime.mount(stage,host.dataset.preview,()=>queueMicrotask(fail));
-  }).catch(fail);
+  const fail=()=>illustrate(true);
+  const item=previewCatalog.get(id);
+  if(item?.original || item?.study==='symbol'){
+    setState(host,'loading');
+    const ready=item.original?loadOriginal(item):iconFor(id).decode();
+    ready.then(()=>illustrate()).catch(()=>{
+      if(lifecycle.signal.aborted)return;
+      shadow.innerHTML='<span style="color:#efe6db;display:grid;place-items:center;height:100%">图像未载入，刷新后重试</span>';
+      setState(host,'unavailable');
+    });
+  }else if(!localIds.has(id)||host.dataset.original==='true')illustrate();
+  else {
+    setState(host,'loading');
+    shadow.innerHTML='<style>:host{display:block;position:relative;overflow:hidden;width:100%;height:100%;color:#eeeaff;font:600 24px system-ui}.local-stage{width:100%;height:100%;position:relative;overflow:hidden;display:grid;place-items:center}.atlas-sample-card{padding:20px 32px}.startup{position:absolute;inset:0;display:grid;place-items:center;background:#100f0e;color:#ddc9b5;font:13px system-ui;pointer-events:none}</style><div class="local-stage"></div><div class="startup">正在载入动效…</div>';
+    const stage=shadow.querySelector('.local-stage');
+    const link=document.createElement('link');
+    link.rel='stylesheet';
+    link.href='/local-motion/preview.css';
+    const styles=new Promise((resolve,reject)=>{link.onload=resolve;link.onerror=reject});
+    shadow.prepend(link);
+    deadline=setTimeout(fail,7500);
+    const onGpuError=()=>queueMicrotask(fail);
+    stage.addEventListener('webglcontextlost',onGpuError,{capture:true,signal:lifecycle.signal});
+    stage.addEventListener('webglcontextcreationerror',onGpuError,{capture:true,signal:lifecycle.signal});
+    stage.addEventListener('error',e=>{if(e.target.localName==='img')fail()},{capture:true,signal:lifecycle.signal});
+    Promise.all([loadLocal(),styles]).then(([runtime])=>{
+      if(lifecycle.signal.aborted)return;
+      release=runtime.mount(stage,id,()=>queueMicrotask(fail));
+      let tries=0;
+      function check(){
+        if(lifecycle.signal.aborted)return;
+        const gpu=canvasBackgrounds.has(id);
+        const visible=hasContent(stage)&&!frameProblem(id,stage);
+        if(!visible && ++tries<12){probe=setTimeout(check,180);return}
+        if(!visible)return fail();
+        clearTimeout(deadline);
+        shadow.querySelector('.startup')?.remove();
+        setState(host,'local');
+        if(gpu){
+          const frames=[];
+          const inspect=()=>{
+            if(lifecycle.signal.aborted||document.hidden||!host.isConnected)return;
+            const sample=sampleCanvas(stage.querySelector('canvas'));
+            if(sample)frames.push(sample);
+            if(sample?.high>0&&!blankBackground(id,[sample]))return;
+            if(frames.length>=6){if(blankBackground(id,frames))fail();return}
+            if(!sample)return;
+            probe=setTimeout(()=>{healthFrame=requestAnimationFrame(inspect)},270);
+          };
+          probe=setTimeout(()=>{healthFrame=requestAnimationFrame(inspect)},540);
+        }
+      }
+      probe=setTimeout(check,100);
+    }).catch(fail);
+  }
   return {
-    visibility(v){fallback?.visibility(v)},
-    dispose(){dead=true;dispose?.();fallback?.dispose();shadow.innerHTML=''}
+    visibility(v){example?.visibility(v)},
+    dispose(){disposeLocal();example?.dispose();shadow.replaceChildren();delete host.dataset.mode}
   };
 }
+function unmount(el){
+  hosts.get(el)?.dispose();
+  hosts.delete(el);
+}
+const onScreen=new Set();
+let focused;
+function syncPreview(target){
+  const visible=onScreen.has(target)&&(!focused||focused===target)&&!document.hidden;
+  if(visible&&!hosts.has(target))hosts.set(target,mount(target));
+  else if(!visible&&(localIds.has(target.dataset.preview)||(!onScreen.has(target)&&featured.includes(target.dataset.preview))))unmount(target);
+  else hosts.get(target)?.visibility(visible);
+}
+export function focusPreview(target){
+  focused=target;
+  for(const el of onScreen)syncPreview(el);
+}
+document.addEventListener('visibilitychange',()=>{for(const el of onScreen)syncPreview(el)});
 const observer=new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries){
-    if(isIntersecting&&!hosts.has(target)&&target.isConnected)hosts.set(target,mount(target));
-    else hosts.get(target)?.visibility(isIntersecting);
+    if(!observed.has(target)||!target.isConnected)continue;
+    if(isIntersecting)onScreen.add(target);else onScreen.delete(target);
+    syncPreview(target);
   }
-},{rootMargin:'50px'});
-export function mountPreviews(root){root.querySelectorAll('[data-preview]').forEach(el=>observer.observe(el))}
-export function disposePreviews(root){root.querySelectorAll('[data-preview]').forEach(el=>{observer.unobserve(el);hosts.get(el)?.dispose();hosts.delete(el)})}
-
+},{rootMargin:'80px'});
+export function mountPreviews(root){
+  for(const el of root.querySelectorAll('[data-preview]')){
+    observed.add(el);observer.observe(el);
+  }
+}
+export function disposePreviews(root){
+  for(const el of root.querySelectorAll('[data-preview]')){
+    observed.delete(el);onScreen.delete(el);observer.unobserve(el);unmount(el);
+  }
+}
