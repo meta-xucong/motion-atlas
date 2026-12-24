@@ -23,7 +23,7 @@ export async function browserTools(capture){
   try{browser=await launch()}catch(e){
     if(process.env.ATLAS_CHROMIUM||!e.message.includes('exist'))throw e;
     console.log('准备 Chromium…');
-    await command(process.execPath,[cli,'install','chromium','--only-shell'],{timeout:600000});
+    await command(process.execPath,[cli,'install','chromium','--only-shell'],{timeout:1200000});
     browser=await launch();
   }
   if(capture&&!ffmpeg()){
@@ -56,10 +56,53 @@ export function measure(frames){
     fingerprint:hash(Buffer.from(frames.flatMap(f=>f.pixels.map(p=>p>>4)))).slice(0,32)};
 }
 const tile={width:320,height:208};
+// The card grid can miss a one-pixel stroke or a fast entry animation. Compare
+// decoded RGB pixels in the player before scaling, without its buttons or labels.
+export async function checkVideoPixels(peaks){
+  return Promise.all([...document.querySelectorAll('[data-preview]')].map(async (host,i)=>{
+    const video=host.shadowRoot?.querySelector('video');
+    if(!video||!video.videoWidth||!Number.isFinite(video.duration)||video.videoWidth*video.videoHeight>4000000)return null;
+    const canvas=document.createElement('canvas');
+    canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const oldTime=video.currentTime,playing=!video.paused;
+    video.pause();
+    const seek=time=>new Promise(done=>{
+      const ready=()=>{clearTimeout(timeout);video.removeEventListener('seeked',ready);done(!video.seeking)};
+      const timeout=setTimeout(ready,1250);
+      video.addEventListener('seeked',ready);video.currentTime=time;
+    });
+    try{
+      let first,changed=0,hits=0,range=0;
+      const digest=[];
+      const times=new Set([0,.07,.15,.24,.36,.52,.68,.84,.94]);
+      if(peaks[i]>0&&peaks[i]<1)times.add(peaks[i]);
+      for(const time of times){
+        if(!await seek(video.duration*time))continue;
+        ctx.drawImage(video,0,0);
+        const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+        digest.push(...new Uint8Array(await crypto.subtle.digest('SHA-256',pixels)));
+        let delta=0,min=255,max=0,minR=255,maxR=0,minG=255,maxG=0,minB=255,maxB=0;
+        for(let p=0;p<pixels.length;p+=4){
+          const r=pixels[p],g=pixels[p+1],b=pixels[p+2],v=.3*r+.55*g+.15*b;
+          min=Math.min(min,v);max=Math.max(max,v);
+          minR=Math.min(minR,r);maxR=Math.max(maxR,r);
+          minG=Math.min(minG,g);maxG=Math.max(maxG,g);
+          minB=Math.min(minB,b);maxB=Math.max(maxB,b);
+          if(first&&Math.max(Math.abs(r-first[p]),Math.abs(g-first[p+1]),Math.abs(b-first[p+2]))>=22)delta++;
+        }
+        first??=pixels;range=Math.max(range,max-min,maxR-minR,maxG-minG,maxB-minB);changed=Math.max(changed,delta);
+        if(delta>=32)hits++;
+      }
+      return {changed,hits,range,digest};
+    }catch{return null}
+    finally{video.currentTime=oldTime;if(playing)await video.play().catch(()=>{})}
+  }));
+}
 export async function inspector(browser){
   process.env.MOTION_CODEX_THREAD_ID='unbound';
   process.env.MOTION_DIAGNOSTICS='off';
-  const {server,inspectionPreviews}=await import('../../server.mjs');
+  const {server,inspectionPreviews,previewPrefix}=await import('../../server.mjs');
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
   const url='http://127.0.0.1:'+server.address().port;
   const page=await browser.newPage({viewport:{width:960,height:624},reducedMotion:'no-preference'});
@@ -90,28 +133,19 @@ export async function inspector(browser){
     };
     await page.waitForFunction(()=>[...document.querySelectorAll('[data-preview]')].every(el=>el.dataset.mode&&el.dataset.mode!=='loading'),null,{timeout:9500}).catch(()=>{});
     await sample();
-    await page.waitForTimeout(270);await sample();
-    await page.waitForTimeout(510);await sample();
     const states=()=>page.evaluate(()=>[...document.querySelectorAll('[data-preview]')].map(el=>{
       const video=el.shadowRoot?.querySelector('video');
       return {mode:el.dataset.mode,paused:!!video?.paused,video:!!video,decoded:video?.getVideoPlaybackQuality?.().totalVideoFrames,
-        valid:!video||video.videoWidth&&video.readyState>=2&&video.loop&&video.muted};
+        time:video?.currentTime,valid:!video||video.videoWidth&&video.readyState>=2&&video.loop&&video.muted};
     }));
     const before=await states();
-    // A demo may be still for several seconds before its main interaction.
-    if(before.some(v=>v.video)){
-      for(const fraction of [.25,.5,.8]){
-        await page.evaluate(f=>Promise.all([...document.querySelectorAll('[data-preview]')].map(el=>{
-          const video=el.shadowRoot?.querySelector('video');
-          if(!video||!Number.isFinite(video.duration))return;
-          return new Promise(resolve=>{
-            video.addEventListener('seeked',resolve,{once:true});setTimeout(resolve,550);
-            video.currentTime=video.duration*f;
-          });
-        })),fraction);
-        await page.waitForTimeout(90);await sample();
-      }
-    }
+    await page.waitForTimeout(270);await sample();
+    await page.waitForTimeout(510);await sample();
+    const playing=await states();
+    const decoded=before.some(v=>v.video)?await page.evaluate(checkVideoPixels,group.map(({row,record})=>{
+      const e=(record||row.previous)?.evidence;
+      return e?.frames?e.peak/e.frames:0;
+    })):[];
     for(let i=0;i<group.length;i++){
       if(group[i].row.rule.static||measure(frames[i]).moved||before[i].video)continue;
       const x=i%3*tile.width,y=Math.floor(i/3)*tile.height;
@@ -131,21 +165,28 @@ export async function inspector(browser){
         await page.waitForTimeout(165);await sample();
       }
     }
-    if(frames.some((bucket,i)=>!group[i].row.rule.static&&!measure(bucket).moved)){
+    if(frames.some((bucket,i)=>!before[i].video&&!group[i].row.rule.static&&!measure(bucket).moved)){
       await page.waitForTimeout(740);await sample();
     }
     const current=await states();
     return group.map(({row,record},i)=>{
       const v=current[i],m=measure(frames[i]);
       const mode=record?.mode||row.previous.mode;
+      const video=decoded[i];
+      if(video){
+        m.visible=video.range>26;
+        m.moved=video.hits>=2;
+        m.changed=video.changed;
+        m.fingerprint=hash(Buffer.from(video.digest)).slice(0,32);
+      }
       const staticRef=row.rule.static||['reference','short','still'].includes(mode);
       const issue=(!v||v.mode!==mode&&!(v.mode==='adapted'&&mode==='native'))?'预览未挂载或已回退':
-        !v.valid||v.paused||v.video&&v.decoded<=before[i].decoded?'视频解码或自动播放失败':!m.visible?'画面空白或对比度过低':
+        !v.valid||v.paused||v.video&&(playing[i].paused||playing[i].time===before[i].time||playing[i].decoded<=before[i].decoded)?'视频解码或自动播放失败':!m.visible?'画面空白或对比度过低':
         !staticRef&&!m.moved?'未检测到有效变化':'';
       return {row,record,issue,...m};
     });
   }
-  return {batch,async close(){
+  return {batch,base:url+previewPrefix,async close(){
     inspectionPreviews.clear();
     await page.close().catch(()=>{});
     server.closeAllConnections();server.close();

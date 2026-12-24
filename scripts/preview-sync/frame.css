@@ -6,6 +6,28 @@ main.symbol{padding:0;color:#292633;background:#f7f6f4}
 main[data-id*="background"]{padding:0;position:relative}
 main[data-id^="recharts-"]{display:block}
 main[data-id^="recharts-"]>div{height:100%}
-main[data-id^="recharts-"] .recharts-wrapper{max-width:100%}
+main[data-id^="recharts-"] .recharts-responsive-container .recharts-wrapper{max-width:none}
+main[data-id="recharts-tiny-line-chart"]{display:grid;place-items:center;padding:0}
+main[data-id="recharts-tiny-line-chart"]>.recharts-wrapper{height:50px}
+main[data-id="au-primitives-animate-ui-theme-toggler"]{background:var(--background,#fafafa);color:var(--foreground,#111)}
+.dark main[data-id="au-primitives-animate-ui-theme-toggler"]{--background:#16161a;--foreground:#fafafa}
+main[data-id="magic-light-rays"]{background:#091534;color:white;padding:0}
+main[data-id="magic-light-rays"] :is(h1,p,span){color:inherit}
+main[data-id^="au-"]{--primary:#202128;--primary-foreground:#fff;--muted:#e2e4ec}
+main[data-id$="-toggle-group"] [data-slot=toggle-group-item]:is([aria-pressed=true],[aria-checked=true],[data-pressed],[data-selected],[data-state=on]){background:var(--muted);border-color:#b2b5c2}
+main[data-id="magic-interactive-grid-pattern"] rect:not([class*="fill-transparent"]){fill:#7289d9}
+main[data-id="magic-dot-pattern"]{color:#5752c8;background:#171632}
+main[data-id="magic-dot-pattern"] svg{color:#b5eaff}
+main[data-id="magic-ripple"]{--color-foreground:#1e1c59}
+main[data-id="magic-ripple"] p{color:#161039}
+main[data-id$="-context-menu"],main[data-id$="-dropdown-menu"],main[data-id$="-menubar"]{align-items:flex-start;padding-top:62px}
+main[data-id="magic-neon-gradient-card"]>div{max-height:240px}
+main[data-id="magic-neon-gradient-card"]>div>div{display:grid;place-items:center}
+html:has(main:is([data-id="magic-scroll-progress"],[data-id="magic-text-reveal"])){overflow-y:auto;scrollbar-width:none}
+body:has(main:is([data-id="magic-scroll-progress"],[data-id="magic-text-reveal"])),
+main:is([data-id="magic-scroll-progress"],[data-id="magic-text-reveal"]){display:block;height:auto;overflow:visible;padding:0}
+main[data-id="magic-scroll-progress"]{min-height:280vh}
+main[data-id="magic-scroll-progress"]>div{position:sticky;top:25vh;text-align:center}
+main[data-id="magic-scroll-progress"]>div>div:first-child{height:8px}
 .atlas-sample-card{padding:20px 32px}
 button{cursor:pointer}canvas{max-width:100%}img{object-fit:cover}

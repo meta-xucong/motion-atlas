@@ -1,6 +1,6 @@
 import { icon, esc, licenses } from '/ui-kit.js';
 import { types, referenceLabels } from '/resource-search.mjs';
-import { previewCatalog as items, getPreviewMode, previewNote, installed, mountPreviews, disposePreviews, focusPreview } from './preview.js';
+import { previewCatalog as items, getPreviewMode, previewNote, installed, mountPreviews, disposePreviews, focusPreview, hasLiveComponent } from './preview.js';
 import { updateScene } from './gallery.js';
 import { sceneNames } from './scenes.js';
 import { pickButton } from './handoff.js';
@@ -99,7 +99,7 @@ export function resultsHTML(response, active) {
     '</section>';
 }
 
-function showCase(id,original=false) {
+function showCase(id,original=false,interactive=false) {
   const item = items.get(id);
   if (!item || !live(item)) return;
   current = id;
@@ -110,8 +110,11 @@ function showCase(id,original=false) {
   $('replayPreview').hidden=item.referenceKind==='static';
   $('switchPreview').textContent=original?'查看官方预览':'查看原创示意';
   $('expandedPreview').dataset.original=String(original);
+  $('expandedPreview').dataset.interactive=String(interactive);
+  $('tryComponent').hidden=original||!hasLiveComponent(id);
+  $('tryComponent').textContent=interactive?'播放实录':'试用组件';
   $('previewHint').textContent='';
-  $('previewDescription').textContent = ((!original&&previewNote(id))||item.description)+(item.access?' '+item.access+'。':'');
+  $('previewDescription').textContent = ((!original&&!interactive&&previewNote(id))||item.description)+(item.access?' '+item.access+'。':'');
   const variants=Object.entries(item.variants||{});
   $('caseVariants').hidden=!variants.length;
   $('caseVariants').innerHTML=variants.map(([name,url])=>'<a class="link" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(name)+' ↗</a>').join('　');
@@ -170,7 +173,8 @@ export function setupResults(catalog) {
     if(mode==='unavailable'){$('switchPreview').hidden=false;$('switchPreview').textContent='重试加载'}
   });
   $('switchPreview').onclick=()=>showCase(current,!['fallback','unavailable'].includes($('expandedPreview').dataset.mode)&&$('expandedPreview').dataset.original!=='true');
-  $('replayPreview').onclick=()=>showCase(current,$('expandedPreview').dataset.original==='true');
+  $('tryComponent').onclick=()=>showCase(current,false,$('expandedPreview').dataset.interactive!=='true');
+  $('replayPreview').onclick=()=>showCase(current,$('expandedPreview').dataset.original==='true',$('expandedPreview').dataset.interactive==='true');
   const params=new URLSearchParams(location.search);
   const requested=params.get('case');
   if (requested && items.has(requested)) showCase(requested,params.get('original')==='1');

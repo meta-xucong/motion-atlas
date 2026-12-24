@@ -15,6 +15,7 @@ export const recoveredIds=new Set(official.recovered||[]);
 const realMode=id=>enabled&&official.modes?.[id];
 export const previewNote=id=>realMode(id)&&typeof official.notes?.[id]==='string'?official.notes[id]:'';
 export const installed=id=>Boolean(realMode(id)||localIds.has(id));
+export const hasLiveComponent=id=>Boolean(realMode(id)&&official.synced?.[id]?.live);
 export const getPreviewMode=id=>realMode(id)|| (localIds.has(id)?'local':previewCatalog.get(id)?.original?'own':previewCatalog.get(id)?.study?'study':'illustration');
 let localRuntime,importAttempt=0;
 function loadLocal(){
@@ -403,7 +404,8 @@ function mount(host){
     setState(host,'loading');
     shadow.innerHTML='<style>:host{display:grid;place-items:center;color:#eee7da;background:#161413;font:13px system-ui}</style><span>正在载入官方演示…</span>';
     deadline=setTimeout(fail,18000);
-    const synced=official.synced?.[id];
+    const entry=official.synced?.[id];
+    const synced=host.dataset.interactive==='true'&&entry?.live?entry.live:entry;
     const player=synced?import('./synced.js'):import(official.prefix+'player.js');
     player.then(mod=>{
       if(lifecycle.signal.aborted)return;

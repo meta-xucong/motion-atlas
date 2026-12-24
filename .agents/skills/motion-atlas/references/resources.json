@@ -49275,6 +49275,7 @@
       ],
       "url": "https://magicui.design/docs/components/avatar-circles",
       "preview": false,
+      "referenceKind": "static",
       "study": "ui",
       "demo": "avatar-circles",
       "series": "magic",

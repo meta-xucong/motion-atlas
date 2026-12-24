@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {build} from 'esbuild';
 import {work,here,root,assets} from './plan.mjs';
-import {unpack,command,download,tools,storeAsset,put,has,retry,parallel,message,mkdir} from './storage.mjs';
+import {sourceTree,command,download,tools,storeAsset,put,has,retry,parallel,message,mkdir} from './storage.mjs';
 
 const read=file=>fs.readFileSync(file,'utf8');
 const dir=path.join(tools,'node_modules');
@@ -36,7 +36,12 @@ async function theme(source,src){
   if(['rb','recharts'].includes(source))return css;
   const paths=src?[path.join(src,'demos'),path.join(src,'registry'),path.join(src,'components')]:[path.join(here,'examples.jsx')];
   // Keep upstream animations in the private build without importing a docs site.
-  const upstream=source==='magic'?read(path.join(src,'styles/globals.css')).match(/@theme inline \{[\s\S]*?^\}/m)?.[0]:'';
+  const globalStyle=source==='magic'?read(path.join(src,'styles/globals.css')):'';
+  const animations=globalStyle.match(/@theme inline \{[\s\S]*?^\}/m)?.[0]||'';
+  // Import just the animation declarations. The docs theme needs variables absent in a sandbox.
+  const palette=globalStyle.match(/--color-[1-5]:[^;]+;/g)||[];
+  const upstream=animations?'@theme inline {\n'+animations.slice(animations.indexOf('--animate-'))+
+    '\n:root{--foreground:#17171a;--background:#fafafa;--radius:.6rem;'+palette.join('')+'}':'';
   const sheet=read(path.join(here,'theme.css'))+'\n'+(upstream||'')+'\n'+paths.map(p=>'@source "'+
     localPath(path.relative(tools,p))+'";').join('\n');
   const output=path.join(tools,source+'-style.css');
@@ -46,6 +51,14 @@ async function theme(source,src){
 }
 function dimensions(row){
   const {id,sourceId:s,series}=row.item;
+  if(id==='recharts-tiny-line-chart')return [146,90];
+  if(id.startsWith('recharts-')&&id.endsWith('-responsive-container'))return [720,486];
+  if(id==='magic-kinetic-text')return [730,314];
+  if(id==='magic-dot-pattern')return [520,340];
+  if(id==='magic-smooth-cursor')return [840,490];
+  if(id==='au-primitives-animate-ui-bottom-navigation')return [480,532];
+  if(id==='au-primitives-radix-ui-dropdown-menu')return [510,804];
+  if(/^au-primitives-.*-(context-menu|dropdown-menu|menubar)$/.test(id))return [480,568];
   if(id.startsWith('au-icon-'))return [288,222];
   if(s==='rb')return [670,370];
   if(s==='sonner')return [520,340];
@@ -65,6 +78,7 @@ function plugins(entries,source,tree){
         JSON.stringify(id)+':()=>import('+JSON.stringify(localPath(f))+').then(m=>m['+JSON.stringify(name)+'])').join(',')+'}',resolveDir:here
     }));
     b.onResolve({filter:/^@recharts\/devtools$/},()=>({path:path.join(here,'charts.jsx')}));
+    b.onResolve({filter:/^next-themes$/},()=>({path:helper}));
     b.onResolve({filter:/^atlas:chart-data$/},()=>({path:path.join(dir,'@recharts/devtools/dist/index.js')}));
     b.onResolve({filter:/^(next\/(link|image|navigation)|cn|@\/lib\/utils|@\/hooks\/use-mobile)$/},()=>({path:helper}));
     b.onResolve({filter:/^@\//},({path:p})=>{
@@ -87,9 +101,22 @@ function plugins(entries,source,tree){
         throw Error('禁止从预览目录外导入 '+path.relative(root,file));
       if(tree&&file.startsWith(tree+path.sep)&&/\.tsx?$/.test(file)){
         let code=read(file);
+        // Use the upstream demo props for small canvases. The sandbox blocks blob workers.
+        if(source==='magic'){
+          const example=path.basename(file);
+          if(example==='confetti-demo.tsx')code=code.replace('<Confetti\n','<Confetti globalOptions={{useWorker:false}}\n');
+          if(example==='dot-pattern-with-glow-effect.tsx')code=code.replace('glow={true}','glow={true} width={32} height={32} cr={3}');
+          if(example==='dotted-map-demo-3.tsx')code=code.replace(/size: 0\.3/g,'size: 1.25');
+          if(example==='light-rays-demo.tsx')code=code.replace('<LightRays />','<LightRays speed={5} color="rgba(124,182,255,0.64)" />');
+        }
         // The website also demonstrates an unreleased zoom control. Keep the synced charts.
         if(source==='recharts'&&/Synchronized(Area|Line)Chart\.tsx$/.test(file))
           code=code.replace(/^\s*ZoomAndPan,\s*$/gm,'').replace(/<ZoomAndPan\s*\/>/g,'');
+        if(source==='recharts'&&file.endsWith('SunburstChartThemeColors.tsx')){
+          code="import {RechartsThemeProvider,lightTheme} from 'recharts';\n"+code
+            .replace('<SunburstChart ', '<RechartsThemeProvider value={lightTheme}><SunburstChart ')
+            .replace('</SunburstChart>','</SunburstChart></RechartsThemeProvider>');
+        }
         // Local examples use the repository's own imagery when a remote image is needed.
         code=code.replace(/(['"])(?:\/demos\/[\w./-]+|https:\/\/(?:images\.unsplash\.com|avatar\.vercel\.sh|avatars\.githubusercontent\.com)\/[^'"]+)\1/g,'"/studio-v2/matter.webp"');
         return {contents:code,loader:file.endsWith('.tsx')?'tsx':'ts'};
@@ -126,7 +153,7 @@ async function compile(entries,source,tree,css){
 
 export async function buildComponents(group,options,problem){
   const source=group[0].item.sourceId,kind=group[0].rule.kind;
-  const tree=kind==='source'?await unpack(source,options.attempts):null;
+  const tree=kind==='source'?await sourceTree(source,group.map(row=>row.rule.entry[0]),options):null;
   const css=await theme(source,tree);
   const entries=[];
   await parallel(group,Math.min(4,options.jobs+1),async row=>{
