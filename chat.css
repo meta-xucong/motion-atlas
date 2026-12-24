@@ -74,9 +74,19 @@ body:has(dialog[open]) { overflow: hidden }
   background: linear-gradient(90deg,#0b0a09eb,#0b0a0970 67%,#0b0a0915),url("/studio-v2/studio.webp") center 54%/cover;
 }
 .thinking [role=status] { margin: 0; font-size: 18px; color: var(--cream); gap: 12px }
-.thinking .link { margin-top: 18px; font-size: 13px; color: var(--metal) }
+.thinking strong { font-weight: 500 }
+.thinking p { margin-top: 14px; font-size: 14px; line-height: 1.75; max-width: 28em; color: #e4ddd5 }
+.wait-tools,.request-issue>div { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; margin-top: 16px }
+.wait-tools time { font-size: 13px; font-variant-numeric: tabular-nums; color: #d1c8bd }
+.thinking .link { font-size: 13px; color: var(--metal) }
+.request-issue { padding-block: 32px; margin-top: 28px; border-top: 1px solid var(--rule) }
+.request-issue h2 { font-size: clamp(25px,2.4vw,36px) }
+.request-issue p { color: var(--muted); margin-top: 12px }
+.request-issue .link { color: var(--copper) }
+.request-issue .link:hover { color: var(--ink) }
+#home [data-query]:disabled,#tryExample:disabled { opacity: .5 }
 .thinking [role=status] .icon { animation: think 1.75s ease-in-out infinite }
-.thinking span { height: 1px; width: 74px; background: currentColor; transform-origin: left; animation: think 1.75s ease-in-out infinite reverse }
+.thinking span { height: 1px; width: min(8vw,74px); background: currentColor; transform-origin: left; animation: think 1.75s ease-in-out infinite reverse }
 @keyframes think { 0%,100% { opacity: .42; transform: scale(.72) } 50% { opacity: 1; transform: scale(1) } }
 .error-text { margin-top: 18px; color: #9e4220; font-size: 15px }
 #homeDock .error-text { color: #ffb797 }
@@ -104,6 +114,11 @@ body:has(dialog[open]) { overflow: hidden }
 .preview-wrap { position: relative; isolation: isolate; overflow: hidden; background: #0e0d0c }
 .result-card .preview-wrap { aspect-ratio: 1.55; width: 100% }
 .live-preview { position: absolute; inset: 0; width: 100%; height: 100% }
+.live-preview:not([data-mode]),#expandedPreview:not([data-mode]) { background: radial-gradient(ellipse at 50% 110%,#584536,#100f0e 82%) }
+#previewHint { display:block; color:var(--muted); margin-top:5px; line-height:1.55 }
+#switchPreview { font-size:13px; color:var(--copper); padding-block:6px 0 }
+.dialog-header .dialog-actions { gap: 9px }
+.dialog-actions { flex: none }
 .expand-preview { position: absolute; right: 12px; top: 12px; color: var(--cream); background: #0b0a0966; backdrop-filter: blur(18px); width: 36px; height: 36px }
 .expand-preview .icon { width: 16px; height: 16px }
 @media (hover:hover) {

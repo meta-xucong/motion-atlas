@@ -4,21 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0a09">
-  <title>Motion Atlas · 动效选材工作台</title>
+  <title>Motion Atlas · 前端设计与动效选材</title>
   <link rel="preload" href="/assets/atlas-song.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/chat.css">
+  <link rel="stylesheet" href="/assets/design.css">
 </head>
 <body>
   <header class="mast" id="mast">
     <div class="shell bar">
       <a class="brand" href="#top" aria-label="Motion Atlas，返回首页">
         <svg viewBox="4 4 32 32" fill="none" aria-hidden="true"><path d="M7 25 20 6l13 19-13 9L7 25Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="m7 25 13-9 13 9M20 6v28M13 20l7 5 7-5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-        <span>Motion Atlas</span><strong>动效工作台</strong>
+        <span>Motion Atlas</span><strong>设计工作台</strong>
       </a>
       <nav id="navigation" aria-label="主导航">
         <a href="#gallery">精选动效</a>
         <a href="#explore">分类索引</a>
+        <a href="#originals" id="ownNav" hidden>我的原创</a>
+        <a href="#tools">设计工具</a>
         <a href="#guide">使用指南</a>
         <a href="/studio-v2/#work" class="demo-mobile" target="_blank" rel="noopener">官网示例 <i data-icon="ArrowUpRight"></i></a>
       </nav>
@@ -35,13 +38,13 @@
         <div id="silk" aria-hidden="true"></div>
         <div class="shade"></div>
         <div class="shell intro">
-          <div class="kicker eyebrow">AI Motion Curator</div>
+          <div class="kicker eyebrow">AI Design Curator</div>
           <h1>让想法，<br>动起来<span>。</span></h1>
-          <p class="intro-copy">说说你的页面，让 AI 从 <span id="libraryCount">六个组件库</span>中为你匹配动效。</p>
+          <p class="intro-copy">说说你的页面，从 <a href="#explore" id="libraryCount">动效目录</a>与 <a href="#tools" id="toolCount">设计工具库</a>中按需选材。</p>
           <div id="homeDock">
             <form class="composer" id="composer">
               <label for="message" class="sr-only">描述想法或回答问题</label>
-              <textarea id="message" rows="1" maxlength="1500" placeholder="描述你的页面、风格或想要的动效…" aria-describedby="inputHelp"></textarea>
+              <textarea id="message" rows="1" maxlength="1500" placeholder="描述页面需求，找动效或选设计工具…" aria-describedby="inputHelp"></textarea>
               <div class="composer-bottom">
                 <div class="modes" role="group" aria-label="匹配方式">
                   <button type="button" id="grill" aria-pressed="true" title="每次回答一个问题，逐步缩小选择范围"><i data-icon="Sparkles"></i>逐步提问</button>
@@ -90,6 +93,28 @@
           <div class="index-grid" id="bySourceList" hidden></div>
         </div>
       </section>
+      <section id="originals" class="paper block" aria-labelledby="ownTitle" hidden>
+        <div class="shell">
+          <div class="sectionhead">
+            <div><div class="kicker">Personal Collection</div><h2 id="ownTitle">我的原创</h2></div>
+            <button type="button" class="link" data-query="浏览全部 我的原创" id="browseOwn">查看全部 <i data-icon="ArrowUpRight"></i></button>
+          </div>
+          <p class="own-intro">点「查看全部」选用动效，交给 Codex 在新页面里复用。</p>
+          <div id="ownGallery" class="collection"></div>
+          <p id="ownWarning" role="status" hidden></p>
+        </div>
+      </section>
+      <section class="block paper tool-library" id="tools" aria-labelledby="toolsTitle">
+        <div class="shell">
+          <div class="sectionhead">
+            <div><div class="kicker">Design Playground　/　17</div><h2 id="toolsTitle">设计工具</h2></div>
+            <button type="button" class="link" id="startDesign">帮我选 <i data-icon="Sparkles"></i></button>
+          </div>
+          <p class="tool-guide">点画面试玩，喜欢就点「用这个」交给 Codex。以下为原创交互示例。</p>
+          <div class="tool-stages" id="toolStages" role="group" aria-label="按设计环节查看"></div>
+          <div class="tool-grid" id="toolIndex"></div>
+        </div>
+      </section>
       <section class="block guide" id="guide" aria-labelledby="guideTitle">
         <div class="shell">
           <div><div class="kicker">How it works</div><h2 id="guideTitle">使用指南</h2></div>
@@ -105,17 +130,21 @@
             </details>
             <details name="step">
               <summary><small>03</small>如何查看真实效果？<i data-icon="Plus"></i></summary>
-              <p>放大预览，移动指针或轻触画面体验交互。「原创示意」用于比较动效思路，「本地官方组件」运行已安装的组件。打开「官方案例」能查看原版效果、安装方式和授权。</p>
+              <p>放大后可重播、移动指针或轻触画面。「本地官方组件」运行已安装的组件，「原创示意」和「专项示意」展示案例的主要动作，「同类示意」由同名案例共用。「本机原创」来自个人收藏，可在「我的原创」里选用并交给 Codex。打开「官方案例」查看实际效果、安装方式和授权。遇到空白或卡顿时，可<a href="/preview-check" target="_blank" rel="noopener">检查预览</a>。</p>
               <a class="link" href="/studio-v2/#work" target="_blank" rel="noopener">查看官网示例 <i data-icon="ArrowUpRight"></i></a>
             </details>
             <details name="step">
               <summary><small>04</small>AI 如何匹配案例？<i data-icon="Plus"></i></summary>
-              <p>工作台通过本机的 Codex CLI 将对话和候选目录交给已配置的模型，可能消耗模型用量。模型不可用时会标明「本地匹配」。分类浏览只查询本地目录。</p>
+              <p>工作台通过本机 Codex CLI 将对话和候选目录交给模型。连接中断、超时或结果无效时会自动重试一次，可能消耗额外用量。失败后可以重新分析，或选择本轮使用本地匹配。分类浏览只查询本地目录。</p>
+            </details>
+            <details name="step">
+              <summary><small>05</small>如何从选型到实际验收？<i data-icon="Plus"></i></summary>
+              <p>直接试玩<a href="#tools">设计工具</a>并点「用这个」，或在搜索结果点「交给 Codex」。默认发送本批结果，点「选用」可以缩小范围。核对需求、项目、会话和清单再发送。只会要求 Codex 从勾选项中选材并实测交付。已入队表示等待会话处理，未连接时也可以复制清单。</p>
             </details>
           </div>
         </div>
       </section>
-      <footer class="shell"><span>Motion Atlas <i>/</i> 动效工作台</span><a class="link" href="#top">回到顶部 <i data-icon="ArrowUp"></i></a></footer>
+      <footer class="shell"><span>Motion Atlas <i>/</i> 设计工作台</span><a class="link" href="#top">回到顶部 <i data-icon="ArrowUp"></i></a></footer>
     </div>
     <section id="conversation" class="paper" aria-label="选材对话" hidden>
       <div class="thread" id="thread" tabindex="0" aria-label="对话记录">
@@ -127,11 +156,17 @@
   <dialog id="previewDialog" aria-labelledby="previewTitle">
     <div class="dialog-header">
       <div><span id="previewSource"></span><h2 id="previewTitle"></h2></div>
-      <button type="button" class="round" id="closePreview" aria-label="关闭预览"><i data-icon="X"></i></button>
+      <div class="dialog-actions">
+        <button type="button" class="round" id="replayPreview" aria-label="重播预览" title="重播预览"><i data-icon="RotateCcw"></i></button>
+        <button type="button" class="round" id="closePreview" aria-label="关闭预览"><i data-icon="X"></i></button>
+      </div>
     </div>
     <div class="dialog-stage"><div id="expandedPreview" data-size="large"></div></div>
     <div class="dialog-footer">
-      <p id="previewDescription"></p>
+      <div><p id="previewDescription"></p><small id="previewHint"></small>
+        <div id="caseVariants" hidden></div>
+        <button type="button" class="link" id="switchPreview" hidden>查看原创示意</button>
+      </div>
       <div class="dialog-actions">
         <div class="controls" id="caseControls">
           <button id="prevCase" class="round" type="button" aria-label="上一个案例"><i data-icon="ArrowLeft"></i></button>
@@ -140,6 +175,17 @@
         </div>
         <a id="previewLink" class="outline" target="_blank" rel="noopener noreferrer">官方案例 <i data-icon="ArrowUpRight"></i></a>
       </div>
+    </div>
+  </dialog>
+  <dialog id="sendDialog" aria-labelledby="sendTitle" class="paper">
+    <div class="send-heading"><h2 id="sendTitle">交给 Codex</h2><button type="button" class="round" id="closeSend" aria-label="关闭发送清单"><i data-icon="X"></i></button></div>
+    <p id="sendInfo" role="status"></p>
+    <fieldset id="sendBody"></fieldset>
+    <p class="send-rule">请 Codex 只从勾选项中挑选并应用到当前项目，完成后交付电脑和手机截图。</p>
+    <details id="fullMessage"><summary>查看发送原文</summary><pre id="sendDetail"></pre></details>
+    <div class="send-bottom">
+      <p id="sendStatus" role="status"></p>
+      <div><button type="button" id="copyList">复制清单</button><button type="button" class="to-codex" id="confirmSend">发送到 Codex</button></div>
     </div>
   </dialog>
   <script type="module" src="/chat.js"></script>

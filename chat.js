@@ -2,36 +2,61 @@ import { icon, esc } from './ui-kit.js';
 import { mountPreviews, disposePreviews } from '/assets/preview.js';
 import { setupHome, fillGallery, updateScene } from '/assets/gallery.js';
 import { setupResults, resultsHTML, preview, previewLabel } from '/assets/results.js';
+import { setupDesign, designHTML } from '/assets/design.js';
+import { setupHandoff, handoffBar } from '/assets/handoff.js';
+import { designIntent, toolDetails } from './design-engine.mjs';
 
 const $ = id => document.getElementById(id);
 const message = $('message');
 const thread = $('threadInner');
 const prompts = [
   '为 AI 产品官网找一款克制、有科技感的首屏背景',
+  '用 React 做数据看板，帮我选图表、拖拽排序和跨端验收工具',
   '我在做摄影作品集，希望图片随滚动缓慢展开',
   '想让品牌标题像光一样逐字浮现，适合深色页面',
   '给电商商品卡片加一点跟随鼠标的交互，手机上也要好看'
 ];
 let example = 0, direct = false;
 const storageKey = 'motion-atlas-interview-v1';
-let catalog = [], turns = [], pending = false, quickResult = null, activeRequest = null;
+let catalog = [], turns = [], pending = false, activeRequest = null;
+let progress, clock, syncPicks;
 try {
   const stored = JSON.parse(sessionStorage.getItem(storageKey) || '[]');
   if (Array.isArray(stored)) turns = stored.filter(t => t && ['user','assistant'].includes(t.role));
+  if (turns.at(-1)?.role==='user' && !turns.at(-1).issue) {
+    turns.at(-1).issue={message:'页面刷新中断了上次请求，可以从这里继续。'};
+  }
   if (turns.length) setMode(sessionStorage.getItem(storageKey+'-mode') === 'direct');
+  if (turns.at(-1)?.issue && (!location.hash || location.hash==='#chat'))message.value=turns.at(-1).content;
 } catch {}
 
 function persist() {
   try { sessionStorage.setItem(storageKey, JSON.stringify(turns.slice(-100))); } catch {}
 }
+addEventListener('pagehide',()=>{
+  if(!activeRequest)return;
+  const controller=activeRequest;
+  activeRequest=null;
+  clearInterval(clock);
+  pending=false;
+  controller.abort();
+  const last=turns.at(-1);
+  if(last?.role==='user'){
+    last.issue={message:'页面刷新或离开中断了上次分析，可以从这里继续。'};
+    persist();
+  }
+});
+addEventListener('pageshow',event=>{if(event.persisted)syncView()});
 function transcript() {
-  const all = turns.map(t => t.role === 'user'
+  const all = turns.filter(t=>!t.issue).map(t => t.role === 'user'
     ? { role:'user', content:t.content }
-    : { role:'assistant', focus:t.response?.focus || 'none',
-        options:t.response?.options || [], shownIds:t.response?.matches?.map(m=>m.id) || [], mode:t.response?.mode || '',
+    : { role:'assistant', kind:t.response?.kind || 'motion',focus:t.response?.focus || 'none',
+        options:t.response?.options || [], shownIds:[...(t.response?.toolMatches||[]),...(t.response?.matches||[])].map(m=>m.id),
         browseQuery:t.response?.browseQuery || '', nextOffset:t.response?.nextOffset || 0,
         content:t.response?.phase === 'ask'
           ? t.response.summary + ' ' + t.response.question
+          : t.response?.kind==='design'
+            ? t.response.summary+' '+toolDetails(t.response.toolMatches||[]).map(x=>x.name).join('、')
           : t.response?.phase === 'recommend'
             ? t.response.summary + ' 推荐 ' + t.response.matches.map(m => {
                 const item = catalog.find(x => x.id === m.id);
@@ -45,10 +70,11 @@ function transcript() {
 
 function answer(response, active) {
   const { summary, options, question, mode, phase } = response;
-  const sources = { browse:'案例目录', quick:'本地初选', local:'本地匹配 · Codex 暂不可用', codex:'Codex' };
+  const sources = { browse:'案例目录', empty:'目录检索', local:'本地匹配', codex:'Codex' };
+  if(response.kind==='design')sources.browse='工具目录';
   const mark = '<div class="assistant-name">'+icon(phase==='ask'?'Sparkles':'ListFilter')+
     (sources[mode] || '选材助手')+'</div>';
-  if (phase !== 'ask') return mark + resultsHTML(response,active);
+  if (phase !== 'ask') return mark + (active?handoffBar(response):'') + (response.kind==='design'?designHTML(response,active):resultsHTML(response,active));
   if (!active) return '<p class="history-question">'+esc(question)+'</p>';
   return mark+'<section class="question-panel"><h2>'+esc(question)+'</h2>'+
     (summary ? '<p class="understanding">'+esc(summary)+'</p>' : '')+
@@ -71,14 +97,21 @@ function render({fresh=false}={}) {
   disposePreviews(thread);
   const last = turns.findLastIndex(t=>t.role==='user');
   const start = Math.max(0,last);
-  const history = start ? '<details class="history"><summary>'+icon('ChevronDown')+'此前对话</summary><div></div></details>' : '';
+  const history = start && !pending ? '<details class="history"><summary>'+icon('ChevronDown')+'此前对话</summary><div></div></details>' : '';
   const now = turns.slice(start).map(t=>turnHTML(t,true)).join('');
-  const progress = quickResult ? turnHTML({role:'assistant',response:quickResult}) :
-    '<div class="thinking"><div role="status">'+icon('Sparkles')+'正在分析需求<span></span></div>'+
-    '<a href="#gallery" class="link">先看精选动效 '+icon('ArrowRight')+'</a></div>';
-  const current = quickResult || turns.at(-1)?.response;
+  const lastTurn=turns.at(-1);
+  const current=lastTurn?.response;
+  const status='<section class="thinking" aria-label="等待结果"><div role="status">'+icon('Sparkles')+
+    '<strong id="progressLabel"></strong><span></span></div><p id="progressHint"></p>'+
+    '<div class="wait-tools"><time id="elapsed"></time><button class="link" type="button" data-stop>停止分析</button></div></section>';
+  const issue=lastTurn?.issue;
+  const failure=issue?'<section class="request-issue" role="status"><h2>'+esc(issue.title||'上次分析未完成')+'</h2>'+
+    '<p>'+esc(issue.message)+'</p><div><button class="link" type="button" data-retry>重新分析 '+icon('RefreshCw')+
+    '</button><button class="link" type="button" data-local>本轮使用本地匹配 '+icon('ArrowRight')+'</button></div></section>':'';
   thread.classList.toggle('narrow',current?.phase!=='recommend');
-  thread.innerHTML = history+'<div class="current">'+now+(pending ? progress : '')+'</div>';
+  thread.innerHTML = history+'<div class="current">'+now+(pending ? status : failure)+'</div>';
+  syncPicks?.();
+  if(pending)updateProgress();
   const older = thread.querySelector('.history');
   if (older) older.ontoggle=()=>{
     const body=older.querySelector('div');
@@ -88,7 +121,10 @@ function render({fresh=false}={}) {
     } else { disposePreviews(body); body.replaceChildren() }
   };
   if (pending) message.placeholder='可以先写下想补充的内容…';
+  else if (issue) message.placeholder='修改需求后发送，或点击上方重新分析…';
   else if (current?.phase==='ask') message.placeholder='输入你的回答，或填写选项序号…';
+  else if (current?.kind==='design') message.placeholder='补充技术栈或调整设计需求…';
+  else if (current?.hasMore===false || (current?.mode==='browse' && current.nextOffset>=current.total)) message.placeholder='已展示完毕，可以调整需求…';
   else message.placeholder='补充偏好，或输入「更多」继续查看…';
   mountPreviews(thread);
   if(fresh) $('thread').scrollTop=0;
@@ -103,7 +139,11 @@ function inputState() {
   $('send').hidden=pending;
   $('stop').hidden=!pending;
   $('grill').disabled=$('direct').disabled=pending;
+  $('startDesign').disabled=pending;
   $('composer').classList.toggle('waiting',pending);
+  $('thread').setAttribute('aria-busy',String(pending));
+  $('resume').firstChild.textContent=pending?'查看进度 ':'继续对话 ';
+  for(const el of $('home').querySelectorAll('[data-query],#tryExample'))el.disabled=pending;
 }
 
 function setMode(value) {
@@ -126,12 +166,14 @@ function syncView() {
   if(!dock.contains($('composer'))) dock.append($('composer'));
   if(chat){
     disposePreviews($('collection'));
+    disposePreviews($('ownGallery'));
     render({fresh:true});
   }else{
     disposePreviews(thread);
     thread.replaceChildren();
     mountPreviews($('collection'));
-    message.placeholder='描述你的页面、风格或想要的动效…';
+    mountPreviews($('ownGallery'));
+    message.placeholder='描述页面需求，找动效或选设计工具…';
     const section=$(location.hash.slice(1));
     if (section && $('home').contains(section)) section.scrollIntoView({behavior:'instant'});
   }
@@ -148,7 +190,7 @@ function restart() {
   activeRequest?.abort();
   activeRequest=null;
   pending=false;
-  quickResult=null;
+  clearInterval(clock);
   turns=[];
   $('announcer').textContent='';
   persist();
@@ -158,65 +200,109 @@ function restart() {
   message.focus({preventScroll:true});
 }
 
-const post = (path, transcript, signal) => fetch(path,{
-  method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({transcript}), signal
-});
-
-async function sendMessage(command) {
-  const content=command || message.value.trim();
-  if (!content || pending || !catalog.length) return;
-  if (/^\/?(重新开始|重开|新对话)$/.test(content)) { restart(); return }
-  const home=!$('home').hidden;
-  if(home && !command) turns=[];
-  const browsing=turns.at(-1)?.response?.mode==='browse';
-  turns.push({role:'user',content});
-  const conversation=transcript();
-  const isBrowse=/浏览全部|查看全部|列出全部|全部案例|全部资源|所有案例|所有资源/.test(content);
-  const fast=/直接推荐|直接给|不用问|跳过提问|马上推荐|先推荐|更多|下一批|再来|继续推荐|换一批/.test(content);
-  // Keep a numeric answer at the start so both search and Grill can resolve the option.
-  if(direct && !fast && !isBrowse) conversation.at(-1).content=content+' 直接推荐';
-  const controller=activeRequest=new AbortController();
-  quickResult=null;
-  pending=true;
-  $('announcer').textContent='';
-  if (!command) message.value='';
-  if (home) navigate('#chat');
-  else {inputState();render({fresh:true})}
-  if (!isBrowse && !(browsing && fast) && (fast || direct)) {
-    post('/api/quick',conversation,controller.signal)
-      .then(res=>res.ok?res.json():null).then(result=>{
-        if(activeRequest===controller && pending && result?.phase==='recommend'){
-          quickResult=result;
-          render({fresh:true});
-        }
-      }).catch(()=>{});
+function updateProgress(){
+  if(!$('elapsed') || !progress)return;
+  const {start,local,browse,direct,attempt,reason,timeoutMs,design}=progress;
+  const seconds=Math.floor((Date.now()-start)/1000);
+  $('elapsed').textContent='已等待 '+seconds+' 秒';
+  const title=browse?'正在读取目录':local?'正在匹配本地目录':attempt===2?'正在重试 Codex（第 2 次）':
+    direct?(design?'Codex 正在选择设计工具':'Codex 正在筛选案例'):'Codex 正在分析需求';
+  const hint=browse||local?'正在核对筛选条件。':attempt===2?
+    (reason==='timeout'?'上一次等待超时。':reason==='invalid'?'上次返回的内容不完整。':'上次连接未完成。')+'这是最后一次自动尝试。':
+    seconds>=30?'仍在等待模型返回。'+(timeoutMs?'单次最多等待 '+Math.ceil(timeoutMs/1000)+' 秒。':''):
+    direct?'分析完成后会在这里显示推荐。':'可能会先问你一个问题，确认需求后再展示结果。';
+  if($('progressLabel').textContent!==title)$('progressLabel').textContent=title;
+  if($('progressHint').textContent!==hint)$('progressHint').textContent=hint;
+}
+async function requestAnswer(transcript,controller,options){
+  const res=await fetch('/api/interview',{
+    method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson'},
+    body:JSON.stringify({transcript,...options}),signal:controller.signal
+  });
+  const failure=data=>Object.assign(new Error(data.error||'请求未完成，请重试。'),{attempts:data.attempts,code:data.code});
+  if(!res.headers.get('content-type')?.includes('application/x-ndjson')){
+    const data=await res.json();
+    if(!res.ok)throw failure(data);
+    return data;
   }
-  try {
-    const res=await post('/api/interview',conversation,controller.signal);
-    const response=await res.json();
-    if (activeRequest!==controller) return;
-    if (!res.ok) throw new Error(response.error || '请求失败');
-    turns.push({role:'assistant',response});
-    $('announcer').textContent=response.phase==='ask'?response.question:'已展示 '+response.matches.length+' 个案例。';
-    persist();
-  } catch (error) {
-    if(activeRequest!==controller) return;
-    if(error.name==='AbortError') {
-      turns.push({role:'assistant',content:'已停止分析。你可以继续调整需求。'});
-      persist();
-    } else {
-      turns.pop();
-      if (!message.value.trim()) message.value=content;
-      turns.push({role:'assistant',content:'请求未完成，请重新发送。'+(error.message || '')});
+  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer='';
+  try{
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      buffer+=value;
+      const lines=buffer.split('\n');
+      buffer=lines.pop();
+      for(const line of lines){
+        if(!line)continue;
+        const data=JSON.parse(line);
+        if(data.event==='failure')throw failure(data);
+        if(data.event==='result')return data.response;
+        if(data.event==='progress' && activeRequest===controller){
+          Object.assign(progress,data);
+          updateProgress();
+        }
+      }
     }
-  } finally {
-    if (activeRequest===controller) {
+  }finally{reader.releaseLock()}
+  throw new Error('与工作台的连接已中断。');
+}
+
+async function sendMessage(command,{retry=false,local=false}={}) {
+  if(pending || !catalog.length)return;
+  const home=!$('home').hidden;
+  const prev=turns.at(-1);
+  if(retry && !prev?.issue)return;
+  const content=retry?prev.content:command || message.value.trim();
+  if(!content)return;
+  if(/^\/?(重新开始|重开|新对话)$/.test(content)){restart();return}
+  if(home)turns=[];
+  else if(retry || prev?.issue)turns.pop();
+  const browse=/浏览全部|查看全部|列出全部|全部案例|全部资源|所有案例|所有资源/.test(content) ||
+    (turns.at(-1)?.response?.mode==='browse' && /更多|下一批|再来|继续/.test(content));
+  const fast=retry?prev.direct:direct || /直接推荐|直接给|不用问|跳过提问|马上推荐|先推荐|更多|下一批|再来|继续推荐|换一批/.test(content);
+  if(!retry && turns.at(-1)?.response?.mode==='local' && /^(更多|下一批|再来|继续推荐|换一批)[。！! ]*$/.test(content))local=true;
+  const user={role:'user',content,direct:fast};
+  turns.push(user);
+  persist();
+  const conversation=transcript();
+  const controller=activeRequest=new AbortController();
+  const previous=turns.at(-2)?.response;
+  const intent=designIntent(content,previous?.kind,previous?.phase==='ask');
+  progress={start:Date.now(),local,browse:browse||intent==='directory',design:intent==='design',direct:fast,attempt:1};
+  pending=true;
+  clock=setInterval(updateProgress,1000);
+  $('announcer').textContent='';
+  if(!command && !retry)message.value='';
+  if(home)navigate('#chat');
+  else {inputState();render({fresh:true})}
+  try {
+    const response=await requestAnswer(conversation,controller,{direct:fast||local,local});
+    if(activeRequest!==controller)return;
+    if(controller.signal.aborted)throw new DOMException('Stopped','AbortError');
+    if(!['ask','recommend'].includes(response?.phase))throw new Error('返回内容不完整，请重试。');
+    turns.push({role:'assistant',response});
+    $('announcer').textContent=response.phase==='ask'?response.question:response.kind==='design'?
+      '已展示 '+response.toolMatches.length+' 项设计工具和 '+response.matches.length+' 个案例。':'已展示 '+response.matches.length+' 个案例。';
+  }catch(error){
+    if(activeRequest!==controller)return;
+    const stopped=controller.signal.aborted;
+    user.issue={
+      title:stopped?'已停止分析':error.attempts===2?'自动重试后仍未完成':'本次分析未完成',
+      message:stopped?'需求已保留，你可以重试或修改后再发送。':
+        error instanceof TypeError?'连接不到工作台，请确认本地服务正在运行。':error.message
+    };
+    if(!message.value.trim())message.value=content;
+  }finally{
+    if(activeRequest===controller){
+      clearInterval(clock);
       activeRequest=null;
-      quickResult=null;
       pending=false;
+      persist();
       inputState();
       render({fresh:true});
-      if (!$('conversation').hidden && !$('previewDialog').open && matchMedia('(pointer:fine)').matches) {
+      if(!$('conversation').hidden && !$('previewDialog').open && matchMedia('(pointer:fine)').matches){
         message.focus({preventScroll:true});
       }
     }
@@ -231,6 +317,16 @@ function suggest() {
 }
 
 setupHome();
+setupDesign(prompt=>{
+  if(pending)return;
+  navigate('#top');
+  if(!message.value.trim()){
+    message.value=prompt;
+    message.select();
+  }
+  inputState();
+  message.focus({preventScroll:true});
+});
 $('grill').onclick=()=>setMode(false);
 $('direct').onclick=()=>setMode(true);
 $('suggest').onclick=suggest;
@@ -250,6 +346,12 @@ $('home').addEventListener('click',e=>{
   if(trigger)sendMessage(trigger.dataset.query);
 });
 thread.addEventListener('click',e=>{
+  if(e.target.closest('[data-stop]')){activeRequest?.abort();return}
+  if(e.target.closest('[data-retry],[data-local]')){
+    if(message.value.trim()===turns.at(-1)?.content)message.value='';
+    sendMessage(null,{retry:true,local:!!e.target.closest('[data-local]')});
+    return;
+  }
   const choice=e.target.closest('[data-choice]');
   if (!choice || pending) return;
   sendMessage(choice.dataset.choice);
@@ -261,10 +363,12 @@ addEventListener('hashchange',()=>{
 try {
   const res=await fetch('/resources.json');
   if (!res.ok) throw new Error('目录加载失败');
-  catalog=(await res.json()).items;
+  const library=await res.json();
+  catalog=library.items;
   // Populate the shared preview index before restoring any saved result cards.
   setupResults(catalog);
-  fillGallery(catalog,preview,previewLabel);
+  syncPicks=setupHandoff(catalog,()=>turns.at(-1)?.response);
+  fillGallery(catalog,preview,previewLabel,library.ownIssues);
   if(!location.hash && turns.length) history.replaceState(null,'','#chat');
   syncView();
 } catch (error) {

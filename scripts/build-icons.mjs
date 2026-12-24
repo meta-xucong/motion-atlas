@@ -7,7 +7,9 @@ import * as icons from 'lucide-react';
 const names = [
   'ArrowUp', 'ArrowUpRight', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ChevronDown',
   'Plus', 'Minus', 'Menu', 'X', 'Play', 'Pause', 'Square', 'Maximize2', 'RotateCcw',
-  'Sparkles', 'Zap', 'RefreshCw', 'Check', 'Lightbulb', 'CircleHelp', 'ListFilter'
+  'Sparkles', 'Zap', 'RefreshCw', 'Check', 'Lightbulb', 'CircleHelp', 'ListFilter',
+  'Aperture','Camera','Layers','Sun','Heart','Music','Bell','GripVertical','Monitor',
+  'Smartphone','Type','ArrowRightLeft','Contrast','CircleAlert'
 ];
 const symbols = names.map(name => {
   const svg = renderToStaticMarkup(createElement(icons[name]));

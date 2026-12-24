@@ -1,6 +1,7 @@
 import { mountLoom } from './loom.js';
 import { icon, esc, sources } from '/ui-kit.js';
 import { types } from '/resource-search.mjs';
+import { featured } from './featured.js';
 
 const $ = id => document.getElementById(id);
 const scenes = ['流金织影', '镜海涟漪', '赤焰星尘'];
@@ -9,7 +10,7 @@ let scene = 0, paused = reduced.matches, loom;
 const hero = $('top');
 
 export function updateScene() {
-  const hide = $('home').hidden || $('previewDialog').open;
+  const hide = $('home').hidden || $('previewDialog').open || $('sendDialog').open;
   if (!hide && !loom) loom = mountLoom($('silk'), scene, paused, false);
   loom?.update(scene, paused, hide);
   hero.classList.toggle('still', paused);
@@ -39,7 +40,27 @@ function menu(open) {
   $('menu').innerHTML = icon(open ? 'X' : 'Menu');
 }
 
+// Passive delegation covers cards added later in a conversation. Painting the
+// outline must not intercept dragging, focusing a link or the selection click.
+function trackCardLight(){
+  const pointer=matchMedia('(any-hover:hover) and (any-pointer:fine) and (prefers-reduced-motion:no-preference)');
+  let frame=0,card,x,y;
+  document.addEventListener('pointermove',e=>{
+    if(!pointer.matches||e.pointerType==='touch')return;
+    card=e.target.closest?.('article.result-card,article.tool-card,article.piece');
+    if(!card)return;
+    x=e.clientX;y=e.clientY;
+    if(!frame)frame=requestAnimationFrame(()=>{
+      frame=0;
+      if(!card?.isConnected)return;
+      const rect=card.getBoundingClientRect();
+      card.style.setProperty('--light-x',x-rect.left+'px');
+      card.style.setProperty('--light-y',y-rect.top+'px');
+    });
+  },{passive:true});
+}
 export function setupHome() {
+  trackCardLight();
   document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = icon(el.dataset.icon) });
   const heading = hero.querySelector('h1');
   const letters = heading.innerText.trim().split(/\n+/);
@@ -79,11 +100,11 @@ export function setupHome() {
     if (Math.abs(dx)>54 && Math.abs(dx)>Math.abs(dy)*1.7) step(dx<0 ? 1 : -1);
     start = null;
   }, { passive: true });
-  const sections = ['gallery','explore','guide'].map(id => [$(id),$('navigation').querySelector('a[href="#'+id+'"]')]);
+  const sections = ['gallery','explore','originals','tools','guide'].map(id => [$(id),$('navigation').querySelector('a[href="#'+id+'"]')]);
   const scroll = () => {
     $('mast').classList.toggle('solid', scrollY > 26);
     const active = $('home').hidden ? null : sections.findLast(([section])=>
-      section.getBoundingClientRect().top < innerHeight * .42);
+      !section.hidden && section.getBoundingClientRect().top < innerHeight * .42);
     for (const pair of sections) {
       if (pair === active) pair[1].setAttribute('aria-current','location');
       else pair[1].removeAttribute('aria-current');
@@ -107,13 +128,31 @@ export function setupHome() {
   }
 }
 
-export function fillGallery(catalog, preview, label) {
-  $('libraryCount').textContent = catalog.length + ' 个案例';
-  const examples = ['rb-glare-hover','ac-spotlight','mp-tilt'];
-  $('collection').innerHTML = examples.map(id => catalog.find(x=>x.id===id)).filter(Boolean).map(item =>
+export function fillGallery(catalog, preview, label, issues=0) {
+  const own=catalog.filter(item=>item.original);
+  $('ownNav').hidden=$('originals').hidden=!own.length&&!issues;
+  $('browseOwn').hidden=!own.length;
+  $('browseOwn').firstChild.textContent='查看全部 '+own.length+' 款 ';
+  $('ownWarning').hidden=!issues;
+  if(issues)$('ownWarning').textContent=issues+' 份本机原创清单未能载入。请让 Codex 检查素材文件。';
+  // Show a mix of projects and interaction styles before repeating the same artwork.
+  const thumbs=new Map();
+  for(const item of own){
+    const first=item.original.images[0];
+    if(!thumbs.has(first))thumbs.set(first,item);
+  }
+  const picks=[...new Set([...thumbs.values(),...own])].slice(0,3);
+  $('ownGallery').innerHTML=picks.map(item=>
     '<article class="piece">'+preview(item)+
     '<button type="button" class="caption" data-expand="'+esc(item.id)+'"><span><strong>'+esc(item.name)+
-    '</strong><small>'+esc(item.source)+'　/　'+label(item)+'</small></span>'+
+    '</strong><small>'+esc(item.original.project)+'　/　<span data-kind>'+label(item)+'</span></small></span>'+
+    '<span class="round">'+icon('ArrowUpRight')+'</span></button></article>'
+  ).join('');
+  $('libraryCount').textContent = catalog.length + ' 条动效资源';
+  $('collection').innerHTML = featured.map(id => catalog.find(x=>x.id===id)).filter(Boolean).map(item =>
+    '<article class="piece">'+preview(item)+
+    '<button type="button" class="caption" data-expand="'+esc(item.id)+'"><span><strong>'+esc(item.name)+
+    '</strong><small>'+esc(item.source)+'　/　<span data-kind>'+label(item)+'</span></small></span>'+
     '<span class="round">'+icon('ArrowUpRight')+'</span></button></article>'
   ).join('');
   const entry = (name, count, query = name) => count ?
@@ -122,7 +161,7 @@ export function fillGallery(catalog, preview, label) {
   $('byTypeList').innerHTML = Object.entries(types).map(([id,[name]]) =>
     entry(name, catalog.filter(x=>x.types.includes(id)).length, id === 'other' ? '其他类型' : name)
   ).join('');
-  $('bySourceList').innerHTML = sources.map(([id,name]) =>
+  $('bySourceList').innerHTML = [...sources,['own','我的原创']].map(([id,name]) =>
     entry(name, catalog.filter(x=>x.sourceId === id).length)
   ).join('');
 }

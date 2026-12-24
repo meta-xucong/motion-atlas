@@ -13,14 +13,28 @@ const ids=records.map(x=>x.id);
 if(new Set(ids).size!==ids.length || ids.some(id=>!catalog.some(x=>x.id===id)))
   throw new Error('本地案例 ID 重复或不在目录中。');
 await mkdir(out,{recursive:true});
-await build({
+// Some Windows WebGL drivers return zero derivatives inside the shader's varying loop.
+// Apply a one-pixel lower bound when bundling, leaving the downloaded files untouched.
+const shaderPortability={name:'preview-shader-portability',setup(builder){
+  builder.onLoad({filter:/[\\/]FloatingLines\.[jt]sx$/},async({path:file})=>{
+    if(!file.startsWith(local+path.sep))return;
+    const contents=(await readFile(file,'utf8'))
+      .replace(/max\(slope,\s*1e-5\)/g,'max(slope, 2.0 / uResolution.y)')
+      .replace(/smoothstep\(size \+ soft, size - soft, gap\)/g,'(1.0 - smoothstep(size - soft, size + soft, gap))');
+    return {contents,loader:path.extname(file).slice(1)};
+  });
+}};
+const bundle=await build({
+  plugins:[shaderPortability],
   entryPoints:[path.join(root,'scripts','local-runtime.jsx')],
-  outfile:path.join(out,'preview.js'),bundle:true,format:'esm',platform:'browser',jsx:'automatic',
+  outfile:path.join(out,'preview.js'),bundle:true,minify:true,format:'esm',platform:'browser',jsx:'automatic',
   nodePaths:[path.join(local,'node_modules'),path.join(root,'node_modules')],
-  alias:{react:path.join(root,'node_modules','react'),'react-dom':path.join(root,'node_modules','react-dom')},
+  alias:{react:path.join(root,'node_modules','react'),'react-dom':path.join(root,'node_modules','react-dom'),
+    '@/lib/utils':path.join(root,'previews','utils.js')},
   define:{'process.env.NODE_ENV':'"production"'},loader:{'.svg':'dataurl','.png':'dataurl','.woff2':'dataurl'},
-  logLevel:'warning'
+  external:['/studio-v2/*'],write:false,logLevel:'warning'
 });
-if(!await exists(path.join(out,'preview.css')))await writeFile(path.join(out,'preview.css'),'');
+for(const file of bundle.outputFiles)await writeFile(file.path,file.contents);
+if(!bundle.outputFiles.some(file=>file.path.endsWith('.css')))await writeFile(path.join(out,'preview.css'),'');
 await writeFile(path.join(out,'manifest.json'),JSON.stringify({ids},null,2));
 console.log('本地预览已构建，共 '+ids.length+' 个。重新加载工作台即可查看。');

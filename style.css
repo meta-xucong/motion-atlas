@@ -23,8 +23,10 @@
   -webkit-font-smoothing: antialiased;
   background: var(--night);
   color: var(--cream);
-  scroll-behavior: smooth;
   scroll-padding-top: var(--compact);
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:has(a[href^="#"]:focus) { scroll-behavior: smooth }
 }
 * { box-sizing: border-box }
 body,h1,h2,h3,p,figure { margin: 0 }
@@ -108,20 +110,18 @@ h1 span:last-child { color: var(--metal); transition: color .95s }
 
 /* The examples are live previews, with their captions outside the art. */
 .block { padding-block: clamp(78px,7.8vw,150px) clamp(86px,8vw,150px) }
+#gallery { scroll-margin-top: calc(28px - clamp(78px,7.8vw,150px)) }
 .sectionhead { align-items: end; justify-content: space-between; margin-bottom: clamp(38px,4.25vw,78px); gap: 18px }
 .sectionhead .link { color: var(--muted) }
 .sectionhead .link:hover { color: var(--ink) }
 .collection { display: flex; gap: clamp(16px,1.65vw,38px) }
-.piece { flex: 1 1 0; min-width: 0; transition: flex-grow .85s var(--ease) }
+.piece { flex: 1 1 0; min-width: 0 }
 .piece .preview-wrap { height: min(29vw,605px) }
 .caption { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; width: 100%; text-align: left }
 .caption strong { font-size: clamp(20px,1.72vw,32px); font-weight: 500; letter-spacing: -.032em; line-height: 1.35 }
 .caption small,.preview-kind { color: var(--muted); display: block; font: 400 12px/1.6 Arial,"Microsoft YaHei",sans-serif; margin-top: 6px; letter-spacing: .04em }
 .caption .round { border-color: var(--rule) }
-.caption:hover .round { background: var(--ink); color: var(--cream) }
-@media (hover:hover) and (min-width:801px) {
-  .piece:hover,.piece:focus-within { flex-grow: 1.22 }
-}
+.piece:is(:hover,:focus-within) .caption .round { background: var(--ink); color: var(--cream) }
 #explore { padding-top: 0 }
 #explore .shell { border-top: 1px solid var(--rule); padding-top: clamp(57px,6.2vw,110px) }
 .switch { gap: 26px; font-size: 15px }
@@ -205,6 +205,7 @@ footer span i { font-style: normal; color: #908579; padding-inline: 12px }
   .ticks i { width: 43px }
   #sceneName { font-size: 14px }
   .block { padding-block: 62px 70px }
+  #gallery { scroll-margin-top: -34px }
   h2 { font-size: clamp(34px,9.1vw,48px) }
   .sectionhead { margin-bottom: 32px; gap: 12px }
   .sectionhead .link,.switch { font-size: 13px }
@@ -235,3 +236,12 @@ footer span i { font-style: normal; color: #908579; padding-inline: 12px }
   :root { scroll-behavior: auto }
   *,*:before,*:after { animation: none !important; transition: none !important; scroll-behavior: auto !important }
 }
+
+#originals {padding-top:0}
+#originals .shell {border-top:1px solid var(--rule);padding-top:clamp(42px,5vw,78px)}
+#originals .sectionhead {margin-bottom:18px}
+#originals .piece .preview-wrap {height:auto;aspect-ratio:1.47/1}
+#originals .caption small {text-transform:uppercase;letter-spacing:.08em}
+#originals .own-intro,#ownWarning {margin:0 0 clamp(26px,3vw,40px);font-size:clamp(14px,1.05vw,18px);color:var(--muted);line-height:1.8}
+#originals .link {white-space:nowrap}
+@media(max-width:550px){#originals .sectionhead h2{font-size:34px}#originals .link{font-size:13px}}
