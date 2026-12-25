@@ -11,7 +11,8 @@ import {createHandoff} from './handoff.mjs';
 import {createBoard} from './workbench-server.mjs';
 import {previewIndex,defaultModes} from './.agents/skills/motion-atlas/scripts/preview-index.mjs';
 import {preferenceWeights} from './.agents/skills/motion-atlas/scripts/preferences.mjs';
-import {annotatedMaterial} from './motion-profile.mjs';
+import {annotatedMaterial,previewQuality} from './motion-profile.mjs';
+import {createPreviewSync,previewRevision} from './scripts/preview-sync/background.mjs';
 import {motionPool,completeMotion,examplesForPlan,planPool} from './matching.mjs';
 import { localInterview } from './interview.mjs';
 import {collection} from './.agents/skills/motion-atlas/scripts/originals.mjs';
@@ -21,15 +22,28 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 // Optional previews are private to this running instance. Public clones have no local assets.
 const previewRoot=path.join(root,'.local-motion','real','public');
 const syncRoot=path.join(root,'.local-motion','sync');
+const previewSync=createPreviewSync();
 // Only the installer process sets this map. Unverified builds never reach other sessions.
 export const inspectionPreviews=new Map();
 export const previewPrefix='/local-motion/real/'+randomUUID()+'/';
 const privateTypes={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',jpg:'image/jpeg',webp:'image/webp',mp4:'video/mp4',svg:'image/svg+xml',png:'image/png',webm:'video/webm'};
 const resourceIndex = JSON.parse(await readFile(path.join(root, 'resources.json'), 'utf8'));
-const formats=await previewIndex(root);
+let formatsRevision=await previewRevision(),formats=await previewIndex(root);
 const annotated=item=>({...item,material:annotatedMaterial(item,formats)});
 const baseItems=catalogWithStudies(resourceIndex.items).map(annotated);
 let catalog=baseItems,media=new Map(),ownIssues=0,revision;
+// Update ranking evidence for future searches without rebuilding a live
+// conversation, changing its choices or touching the user's collection.
+async function refreshFormats(){
+  const next=await previewRevision();
+  if(next===formatsRevision)return;
+  const updated=await previewIndex(root);
+  for(const item of baseItems){
+    if(formats[item.id]!==updated[item.id])item.material.quality=previewQuality(item,updated[item.id]);
+  }
+  formats=updated;
+  formatsRevision=next;
+}
 const handoff=createHandoff(catalog,{formats:()=>previewIndex(root)});
 const board=createBoard({dir:process.env.MOTION_BOARD_DIR,instance:process.env.MOTION_BOARD_INSTANCE,root,handoff,refreshOriginals});
 const lookupKeys=items=>new Set(items.flatMap(item=>[item.id,item.name.toLowerCase(),...(item.demos||[])]));
@@ -141,6 +155,7 @@ const staticFiles = new Map([
   ['/catalog.json', ['catalog.json', 'application/json; charset=utf-8']],
   ['/resource-search.mjs', ['resource-search.mjs', 'text/javascript; charset=utf-8']],
   ['/assets/preview.js', ['public/assets/preview.js', 'text/javascript; charset=utf-8']],
+  ['/assets/preview-sync.js', ['public/assets/preview-sync.js', 'text/javascript; charset=utf-8']],
   ['/assets/featured.js', ['public/assets/featured.js', 'text/javascript; charset=utf-8']],
   ['/assets/preview-health.js', ['public/assets/preview-health.js', 'text/javascript; charset=utf-8']],
   ['/assets/scenes.js', ['public/assets/scenes.js', 'text/javascript; charset=utf-8']],
@@ -154,6 +169,16 @@ const staticFiles = new Map([
 ]);
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if(url.pathname==='/api/preview-sync'&&req.method==='GET'){
+    return json(res,200,{...previewSync.status(),revision:await previewRevision()});
+  }
+  if(req.method==='POST'&&['/api/preview-sync/pause','/api/preview-sync/resume'].includes(url.pathname)){
+    const host=req.headers.host;
+    if(!/^(?:127\.0\.0\.1|localhost):\d+$/.test(host)||req.headers.origin!=='http://'+host||
+       req.headers['x-motion-atlas']!=='preview-sync')return json(res,403,{error:'来源不受允许'});
+    const changed=previewSync.control(url.pathname.split('/').pop());
+    return json(res,changed?200:409,previewSync.status());
+  }
   if(req.method==='POST'&&url.pathname==='/api/grill/warm'){
     const host=req.headers.host;
     if(!/^(?:127\.0\.0\.1|localhost):\d+$/.test(host)||req.headers.origin!=='http://'+host||
@@ -163,6 +188,7 @@ export const server = http.createServer(async (req, res) => {
     if(!busy)warmGrill();
     return;
   }
+  if(['/resources.json','/api/status','/api/interview'].includes(url.pathname))await refreshFormats();
   if(board&&(url.pathname==='/api/board'||url.pathname==='/api/board/identity'))return board.route(req,res,url,json);
   if(board&&url.pathname.startsWith('/api/handoff/'))await board.read();
   if(req.method==='GET'&&(url.pathname==='/resources.json'||url.pathname==='/api/status')){
@@ -184,12 +210,13 @@ export const server = http.createServer(async (req, res) => {
       readIndex(path.join(syncRoot,'index.json')),readIndex(path.join(root,'.local-motion/build/manifest.json'))]);
     const spec=await readIndex(path.join(previewRoot,'spec.json'));
     const modes=defaultModes(legacy,spec),synced={},notes={...legacy?.notes},known=new Set(classic?.ids||[]);
-    for(const {id} of baseItems){
+    for(const item of baseItems){
+      const {id}=item;
       const row=inspectionPreviews.get(id)||index?.[id];
       if((modes[id]||known.has(id))&&!row?.preferRecording)continue;
       if(!row||!['native','adapted','reel','reference'].includes(row.mode)||!/^p-[a-z0-9_-]+\.(html|jpg|webm)$/.test(row.file))continue;
       modes[id]=row.mode;
-      synced[id]={file:row.file,mode:row.mode,size:row.size};
+      synced[id]={file:row.file,mode:row.mode,size:row.size,quality:previewQuality(item,row.mode)};
       if(row.mode==='adapted'&&row.live?.mode==='native'&&/^p-[a-f0-9]{32}\.html$/.test(row.live.file)&&
         Array.isArray(row.live.size)&&row.live.size.length===2&&row.live.size.every(v=>Number.isInteger(v)&&v>0&&v<=2048))
         synced[id].live={mode:'native',file:row.live.file,size:row.live.size};
@@ -249,7 +276,7 @@ export const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && url.pathname === '/api/design-tools')return json(res,200,{tools,groups});
   if (req.method === 'GET' && url.pathname === '/api/status') {
-    return json(res, 200, { codexAvailable: configured, codex:diagnostics(), count: catalog.length,
+    return json(res, 200, { codexAvailable: configured, codex:diagnostics(), count: catalog.length,previewSync:previewSync.status(),
       audit:{public:materialSummary(baseItems),personal:materialSummary(catalog.filter(x=>x.original))},
       liveCount:catalog.filter(x=>x.preview||x.study).length, designCount:tools.length,counts:counts(),ownIssues, updatedAt:resourceIndex.updatedAt });
   }
@@ -440,10 +467,14 @@ export const server = http.createServer(async (req, res) => {
   json(res, 404, { error: '未找到' });
 });
 server.on('close',closeGrill);
+server.on('close',()=>previewSync.close());
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   server.listen(port, '127.0.0.1', async () => {
     if(board)await board.ready(server);
-    else warmGrill();
+    else{
+      warmGrill();
+      if(!process.argv.includes('--no-sync'))previewSync.enable();
+    }
     console.log('Motion Atlas: http://127.0.0.1:' + server.address().port);
   });
 }

@@ -27,7 +27,7 @@ const primitives={
   'context-menu':'context','dropdown-menu':'menu','menubar':'menu','pagination':'pagination',
   'progress':'enter','radio-group':'radio','slider':'slider','switch':'switch','toggle':'toggle','toggle-group':'toggle-group'
 };
-export function actionFor(id){
+function recoveryAction(id){
   const match=id.match(/^au-primitives-(base-ui|radix-ui|react-aria)-(.+)$/);
   if(!match)return actions[id];
   // The other library variants of these controls already play in the live preview.
@@ -35,7 +35,10 @@ export function actionFor(id){
   return primitives[match[2]];
 }
 export const recoveryPages=new Set(['magic-android','magic-iphone','magic-avatar-circles','magic-code-comparison']);
-export const isRecovery=id=>Boolean(actionFor(id)||recoveryPages.has(id));
+// Keep --recovery scoped to the original 77 cases as new gestures are added.
+export const isRecovery=id=>Boolean(recoveryAction(id)||recoveryPages.has(id));
+// A verified recording works on clients lacking floating-point WebGL textures.
+export const actionFor=id=>id==='rb-liquid-ether'?'sweep':recoveryAction(id);
 // Crop around small controls before scaling. Never substitute a different animation.
 export function framing(id,size){
   const [width,height]=size;

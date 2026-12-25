@@ -144,7 +144,13 @@
       </section>
       <section class="block guide" id="guide" aria-labelledby="guideTitle">
         <div class="shell">
-          <div><div class="kicker">How it works</div><h2 id="guideTitle">使用指南</h2></div>
+          <div><div class="kicker">How it works</div><h2 id="guideTitle">使用指南</h2>
+            <div id="previewSync" hidden>
+              <div><span>官网预览</span><button class="link" type="button" id="syncAction" hidden></button></div>
+              <progress id="syncMeter" aria-label="官网预览补齐进度"></progress>
+              <div><span id="syncState"></span><span id="syncCount"></span></div>
+            </div>
+          </div>
           <div class="steps">
             <details name="step">
               <summary><small>01</small>如何描述我的想法？<i data-icon="Plus"></i></summary>
@@ -248,7 +254,10 @@
       const link=document.createElement('link');
       link.rel='stylesheet';link.href='/assets/board.css';document.head.append(link);
       await import('/assets/board.js');
-    }else await import('/chat.js');
+    }else{
+      await import('/chat.js');
+      await import('/assets/preview-sync.js');
+    }
   </script>
 </body>
 </html>

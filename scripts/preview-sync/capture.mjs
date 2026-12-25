@@ -58,16 +58,20 @@ export function permitted(url,item){
     return hosts.includes(u.hostname)&&!/(?:^|\/)(?:login|sign-in|checkout|auth)(?:\/|$)/i.test(u.pathname);
   }catch{return false}
 }
-async function prepare(page,row){
+async function prepare(page,row,attempt){
   const {item,rule}=row;
   if(!permitted(rule.view,item))throw Error('非官方预览地址');
-  const res=await page.goto(rule.view,{waitUntil:'domcontentloaded',timeout:24000});
+  // On retries a slow auxiliary script should not block a working demo.
+  // Require the actual stage, access checks and pixel verification either way.
+  const early=attempt>1&&item.sourceId==='ac';
+  const res=await page.goto(rule.view,{waitUntil:early?'commit':'domcontentloaded',timeout:24000});
   if(!res?.ok())throw Object.assign(Error('官方演示 HTTP '+res?.status()),{permanent:[401,403,404,410].includes(res?.status())});
-  if(!permitted(page.url(),item)||/not found|just a moment|^404|sign in|^error\b|access denied/i.test(await page.title()))
-    throw Object.assign(Error('演示不可公开访问'),{permanent:true});
   const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
   const stage=page.locator(selector(item,rule.view)).filter({visible:true}).first();
-  await stage.waitFor({state:'visible',timeout:8500});
+  if(early)await stage.waitFor({state:'visible',timeout:18000});
+  if(!permitted(page.url(),item)||/not found|just a moment|^404|sign in|^error\b|access denied/i.test(await page.title()))
+    throw Object.assign(Error('演示不可公开访问'),{permanent:true});
+  if(!early)await stage.waitFor({state:'visible',timeout:8500});
   if(!full)await stage.evaluate(el=>el.scrollIntoView({behavior:'instant',block:'center'}));
   if(item.sourceId==='dnd')await page.locator('#storybook-root > *').first().waitFor({state:'attached'});
   if(item.series==='charts')await page.locator('.recharts-wrapper svg.recharts-surface').first().waitFor({state:'visible'});
@@ -220,7 +224,7 @@ export async function capture(row,{browser,encoder},options){
       });
       page.on('dialog',d=>d.dismiss().catch(()=>{}));
       page.on('popup',p=>p.close().catch(()=>{}));
-      const {stage,clip,centered}=await prepare(page,row);
+      const {stage,clip,centered}=await prepare(page,row,attempt);
       if(rule.static){
         const still=await page.screenshot({type:'jpeg',quality:95,clip});
         if(centered&&!inFrame(await stage.boundingBox(),clip,true))throw Error('取景时页面发生偏移');

@@ -9,8 +9,10 @@ import { canvasBackgrounds,frameProblem,sampleCanvas,blankBackground } from './p
 const hosts=new Map();
 export const previewCatalog = new Map();
 const localIds=new Set(await fetch('/api/local-previews',{signal:AbortSignal.timeout(4000)}).then(r=>r.json()).then(x=>x.ids).catch(()=>[]));
-const official=await fetch('/api/official-previews',{signal:AbortSignal.timeout(4500)}).then(r=>r.json()).catch(()=>({}));
-const enabled=typeof official.prefix==='string'&&/^\/local-motion\/real\/[a-f0-9-]+\/$/.test(official.prefix);
+const readPreviews=()=>fetch('/api/official-previews',{signal:AbortSignal.timeout(4500)}).then(r=>r.json());
+const validManifest=data=>typeof data?.prefix==='string'&&/^\/local-motion\/real\/[a-f0-9-]+\/$/.test(data.prefix);
+let official=await readPreviews().catch(()=>({}));
+let enabled=validManifest(official);
 export const recoveredIds=new Set(official.recovered||[]);
 const realMode=id=>enabled&&official.modes?.[id];
 export const previewNote=id=>realMode(id)&&typeof official.notes?.[id]==='string'?official.notes[id]:'';
@@ -527,4 +529,32 @@ export function disposePreviews(root){
   for(const el of root.querySelectorAll('[data-preview]')){
     observed.delete(el);onScreen.delete(el);observer.unobserve(el);unmount(el);
   }
+}
+
+// Keep an open demo and its controls together. Never rebuild the search,
+// handoff selection or composer just to pick up newly verified cards.
+export async function refreshPreviews(){
+  const active=()=>focused||document.querySelector('dialog[open]');
+  if(active())return false;
+  const next=await readPreviews();
+  if(!validManifest(next)||active())return false;
+  const changed=new Set();
+  for(const [id,row] of Object.entries(next.synced||{})){
+    const old=official.synced?.[id];
+    const item=previewCatalog.get(id);
+    if(item?.material&&row.quality)item.material.quality=row.quality;
+    if(old&&old.file===row.file&&old.mode===row.mode&&old.live?.file===row.live?.file&&next.prefix===official.prefix)continue;
+    changed.add(id);
+  }
+  official=next;
+  enabled=true;
+  if(changed.size){
+    for(const el of [...hosts.keys()]){
+      if(!changed.has(el.dataset.preview)||el.dataset.original==='true')continue;
+      unmount(el);
+      if(el.isConnected&&observed.has(el))syncPreview(el);
+    }
+    document.dispatchEvent(new CustomEvent('previewsynced',{detail:changed}));
+  }
+  return true;
 }

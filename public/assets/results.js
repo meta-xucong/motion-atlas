@@ -25,7 +25,7 @@ export function materialDetails(item){
     ['移动端',m.mobile],['减弱动效',m.reduced],['技术依据',m.basis],['幅度依据',m.levelBasis],['默认预览',m.quality||'待评估']];
   return '<details class="material-info"><summary><span class="level-bars" data-level="'+bars+'" aria-hidden="true"><i></i><i></i><i></i></span>'+
     '<span>'+esc(item.referenceKind?'技术信息':'动效'+m.level)+'</span><span>'+esc(route)+'</span>'+icon('ChevronDown')+'</summary><dl>'+
-    fields.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+
+    fields.map(([label,value])=>'<div><dt>'+label+'</dt><dd'+(label==='默认预览'?' data-quality':'')+'>'+esc(value)+'</dd></div>').join('')+
     '</dl></details>';
 }
 function studyHint(item){
@@ -84,7 +84,21 @@ export function resultsHTML(response, active) {
   const browse = mode === 'browse';
   const canContinue = active && rows.length && (browse ? response.nextOffset < response.total : response.hasMore!==false);
   const heading = browse ? (referenceLabels[response.referenceKind]||'浏览目录') : !rows.length ? '没有符合条件的动效' : mode==='related'?'配套动效':mode==='local'?'本地匹配结果':'为你推荐';
-  const counts = ['本批 '+rows.length+' 个'];
+  const solo=onPage.length===1&&!docs.length&&!browse;
+  return '<section class="results'+(solo?' solo':'')+'">'+
+    '<div class="result-top"><h2>'+heading+'</h2>'+
+    (rows.length&&!solo ? '<div class="counts">'+previewCounts(onPage,docs.length)+'</div>' : '')+'</div>'+
+    '<p class="response-summary">'+esc(summary)+'</p>'+
+    (onPage.length ? '<div class="result-grid">'+onPage.map(r=>entry(r,mode,active)).join('')+'</div>' : '')+
+    (docs.length ? '<div class="documents"><h3>官网文档 <small>'+docs.length+'</small></h3>'+
+      docs.map(r=>entry(r,mode,active)).join('')+'</div>' : '')+
+    (canContinue ? '<button class="outline more" type="button" data-choice="更多">下一批案例 '+icon('ArrowRight')+'</button>' : '')+
+    (!rows.length ? '<a class="link" href="#explore">按分类继续浏览 '+icon('ArrowRight')+'</a>' : '')+
+    '</section>';
+}
+
+function previewCounts(onPage,documents){
+  const counts = ['本批 '+(onPage.length+documents)+' 个'];
   const installed=onPage.filter(r=>local(r.item)).length;
   const count=(...modes)=>onPage.filter(r=>modes.includes(getPreviewMode(r.item.id))).length;
   const components=count('native','local'),videos=count('clip','film'),recordings=count('reel','layout','shared','adapted'),themes=count('theme'),sites=count('site','still','manual','blocked','short');
@@ -99,18 +113,8 @@ export function resultsHTML(response, active) {
   const own=onPage.filter(r=>r.item.original).length;
   if(own)counts.push('本机原创 '+own+' 个');
   if(onPage.length>installed+own)counts.push((onPage.length-installed-own)+' 个示意');
-  if (docs.length) counts.push(docs.length+' 个官网文档');
-  const solo=onPage.length===1&&!docs.length&&!browse;
-  return '<section class="results'+(solo?' solo':'')+'">'+
-    '<div class="result-top"><h2>'+heading+'</h2>'+
-    (rows.length&&!solo ? '<div class="counts">'+counts.join('　/　')+'</div>' : '')+'</div>'+
-    '<p class="response-summary">'+esc(summary)+'</p>'+
-    (onPage.length ? '<div class="result-grid">'+onPage.map(r=>entry(r,mode,active)).join('')+'</div>' : '')+
-    (docs.length ? '<div class="documents"><h3>官网文档 <small>'+docs.length+'</small></h3>'+
-      docs.map(r=>entry(r,mode,active)).join('')+'</div>' : '')+
-    (canContinue ? '<button class="outline more" type="button" data-choice="更多">下一批案例 '+icon('ArrowRight')+'</button>' : '')+
-    (!rows.length ? '<a class="link" href="#explore">按分类继续浏览 '+icon('ArrowRight')+'</a>' : '')+
-    '</section>';
+  if (documents) counts.push(documents+' 个官网文档');
+  return counts.join('　/　');
 }
 
 function showCase(id,original=false,interactive=false) {
@@ -151,6 +155,30 @@ function stepCase(delta) {
 
 export function setupResults(catalog) {
   for (const item of catalog) items.set(item.id,item);
+  document.addEventListener('previewsynced',({detail:changed})=>{
+    const results=new Set();
+    for(const host of document.querySelectorAll('[data-preview]')){
+      const item=items.get(host.dataset.preview);
+      if(!item||!changed.has(item.id))continue;
+      const article=host.closest('article');
+      const quality=article?.querySelector('[data-quality]');
+      if(quality)quality.textContent=item.material.quality;
+      const badge=article?.querySelector('[data-kind]');
+      if(!host.dataset.mode){
+        const title=previewLabel(item);
+        host.setAttribute('aria-label',item.name+' '+title);
+        if(badge)badge.textContent=title;
+      }
+      const result=host.closest('.results');
+      if(result)results.add(result);
+    }
+    for(const result of results){
+      const counts=result.querySelector('.result-top .counts');
+      if(!counts)continue;
+      const rows=[...result.querySelectorAll('.result-grid [data-preview]')].map(el=>({item:items.get(el.dataset.preview)}));
+      if(rows.every(row=>row.item))counts.textContent=previewCounts(rows,result.querySelectorAll('.document-row').length);
+    }
+  });
   document.addEventListener('previewstate',e=>{
     const host=e.target,item=items.get(host.dataset.preview);
     if(!item)return;

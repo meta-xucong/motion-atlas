@@ -2,7 +2,7 @@
 
 ## Codex 安装部署指令
 
-当用户要求 Codex 安装、配置或部署 Motion Atlas 时，自动执行本地高保真预览配置。无需用户逐个提供组件地址。
+普通安装先执行 `npm ci` 和 `npm start`，独立工作台启动后会自动在后台增量补齐本地预览。用户限定范围、要求离线或关闭自动补齐时，改用 `npm start -- --no-sync`。只有要求完整安装验收或定向补齐时才执行以下流程。
 
 1. 先阅读 README.md 和 docs/local-previews.md，运行 npm ci，检查 Node 和本机 Codex CLI。
 2. 运行 `npm run setup:local -- --dry-run`。按用户限定的范围处理，未指定范围时使用整个 resources.json。检查来源许可与使用范围。不要把 preview 字段当成全库过滤条件。
@@ -12,7 +12,7 @@
 
 全量安装已优先处理 77 项补录。用户只要求补录这批时，安装计划和执行命令都追加 `--recovery`。全量或本批安装后运行 `npm run audit:local -- --recovery`，按 docs/local-previews.md 核对 73 个可切换组件、3 个官网实录与 1 个静态参考。用户限制了其他范围时只复验指定范围。新装抽查 Cool Mode 的粒子和「试用组件」切换。已有手工预览按实际模式报告，保留用户文件。代码更新后重启旧版工作台。
 
-普通的 npm ci 或 npm start 保持可用。没有本地组件时工作台继续展示原创示意。用户可以随时要求补装指定案例或重建本地预览。
+普通部署只需 `npm ci` 和 `npm start`。独立工作台启动后自动在后台增量补齐，先提供可用地址，进度在「使用指南 → 官网预览」、`/api/preview-sync` 和 `.local-motion/sync/background.json`。用户只要求启动时无需等待全量结束。用户要求完整验收时按上面的流程核对，若后台任务已在执行，复用其结果，不要重复运行。手动安装和复验前应暂停后台任务或停止服务。用户限定范围或要求离线时，用 `npm start -- --no-sync` 保持该限制，不得自动扩大范围。
 
 独立工作台启动后会自动识别本机 Codex CLI 的新会话模型，启用常驻、预热和流式访谈。安装时无需询问模型 ID，也不要创建或覆盖 `.local-motion/grill-service.json`。保留用户已有设置。查看本机 `/api/status` 的 `codex.grill` 核实模型与预热状态。预热只创建空会话，无需为了检测而发送问题。若无法启用，按 README 说明报告兼容模式或 CLI 问题。
 

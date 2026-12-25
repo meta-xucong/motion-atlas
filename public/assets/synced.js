@@ -14,7 +14,8 @@ export function mount(host,shadow,item,prefix,notify,record){
     const [w,h]=record.size;
     frame.style.width=w+'px';frame.style.height=h+'px';
     const resize=()=>{
-      const s=Math.min(host.clientWidth/w,host.clientHeight/h);
+      const fit=item.id==='rb-hyperspeed'&&host.closest('.piece')?Math.max:Math.min;
+      const s=fit(host.clientWidth/w,host.clientHeight/h);
       frame.style.transform='translate('+((host.clientWidth-w*s)/2)+'px,'+((host.clientHeight-h*s)/2)+'px) scale('+s+')';
     };
     on(window,'message',event=>{
@@ -34,6 +35,7 @@ export function mount(host,shadow,item,prefix,notify,record){
     img.src=src;shadow.append(img);
   }else{
     video=document.createElement('video');
+    if(item.id==='rb-liquid-ether'&&host.closest('.piece'))video.style.objectFit='cover';
     video.muted=video.autoplay=video.loop=video.playsInline=true;
     on(video,'error',fail);on(video,'loadeddata',()=>notify(record.mode==='adapted'?'adapted':'reel'));
     video.src=src;shadow.append(video);
