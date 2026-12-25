@@ -154,6 +154,14 @@ h1 span:last-child { color: var(--metal); transition: color .95s }
 .index-grid button:hover .icon { transform: translate(2px,-3px) }
 .index-grid small,.steps small { color: var(--copper); font: 400 12px Arial,sans-serif; letter-spacing: .08em; font-variant-numeric: tabular-nums }
 .guide .shell { display: grid; grid-template-columns: 39% 1fr; gap: 6% }
+#previewSync { width:min(100%,285px); margin-top:24px; font-size:14px; font-variant-numeric:tabular-nums }
+#previewSync div { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
+#previewSync div:last-child { color:#c1bbb4; font-size:13px }
+#syncAction { color:var(--metal); min-height:36px; font-size:14px }
+#syncMeter { width:100%; height:3px; display:block; margin:9px 0 12px; appearance:none; border:none; background:#ffffff30 }
+#syncMeter::-webkit-progress-bar { background:transparent }
+#syncMeter::-webkit-progress-value { background:var(--metal) }
+#syncMeter::-moz-progress-bar { background:var(--metal) }
 .steps details { border-top: 1px solid #ffffff38 }
 .steps details:last-child { border-bottom: 1px solid #ffffff38 }
 .steps summary { display: flex; align-items: center; font-size: clamp(18px,1.65vw,32px); cursor: pointer; list-style: none; padding-block: clamp(20px,2vw,38px); gap: 22px }

@@ -1,11 +1,40 @@
 import path from 'node:path';
+import {statfsSync} from 'node:fs';
+import {constants,setPriority} from 'node:os';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {argumentsFor,countBy,plan,sources,work} from './plan.mjs';
 import {bootstrap,installed,indexFile,json,lock,message,parallel,retry,save} from './storage.mjs';
 import {browserTools,inspector} from './verify.mjs';
-import {buildComponents} from './native.mjs';
 import {capture} from './capture.mjs';
 import {actionFor,isRecovery} from './gestures.mjs';
 import {recordComponent} from './record.mjs';
+
+const background=process.env.MOTION_PREVIEW_WORKER==='1'&&typeof process.send==='function';
+let stage='checking',nextSpaceCheck=0,snapshot={};
+function notify(state){
+  stage=state;
+  if(background&&process.connected)process.send({type:'preview-progress',status:{state,...snapshot}},()=>{});
+}
+if(background){
+  // The listening workbench owns this process. An abrupt exit also closes
+  // the IPC pipe, including on Windows where SIGTERM may not be delivered.
+  const stop=()=>process.exit(0);
+  process.once('disconnect',stop);
+  process.once('SIGTERM',stop);
+  process.once('SIGINT',stop);
+  if(!process.connected)stop();
+  process.channel?.unref();
+  try{setPriority(0,constants.priority.PRIORITY_BELOW_NORMAL)}catch{}
+}
+async function yieldToWorkbench(){
+  if(!background)return;
+  if(Date.now()>=nextSpaceCheck){
+    const {bavail,bsize}=statfsSync(work);
+    if(bavail*bsize<1024**3)throw Object.assign(Error('预览缓存磁盘空间不足'),{code:'ENOSPC'});
+    nextSpaceCheck=Date.now()+15000;
+  }
+  await sleep(200);
+}
 
 const help=[
   'npm run setup:local -- [--dry-run] [--sources rb,au] [--ids rb-aurora] [--limit 20]',
@@ -31,7 +60,7 @@ async function main(){
     if(options.ids||rows.length<=30)for(const r of rows)console.log(r.item.id,r.action,r.rule.skip||r.rule.view||'');
     return;
   }
-  const reportFile=path.join(work,options.audit?'audit.json':'report.json');
+  const reportFile=path.join(work,background?'background.json':options.audit?'audit.json':'report.json');
   const report={started:new Date().toISOString(),total:rows.length,plan:counts,entries:{}};
   const signatureOwners=new Map();
   for(const [id,record] of Object.entries(index))if(record.fingerprint)signatureOwners.set(record.fingerprint,id);
@@ -45,11 +74,14 @@ async function main(){
     report.modes=countBy(entries.filter(r=>r.mode),r=>r.mode);
     report.pending=rows.length-entries.length;
     save(reportFile,report);
+    snapshot={total:rows.length,pending:report.pending,...report.counts};
+    notify(stage);
   }
   function finish(){
     report.finished=new Date().toISOString();
     checkpoint();
     const {review,skipped,verified,installed}=report.counts;
+    notify(review||report.pending?'partial':'complete');
     if((!verified&&!installed&&review)||(options.recovery&&(review||report.pending||options.audit&&skipped)))process.exitCode=2;
     console.log('结果',report.counts,'预览模式',report.modes,'待处理',report.pending,'报告',reportFile);
   }
@@ -105,17 +137,25 @@ async function main(){
     for(const row of rowsToInstall)if(row.action==='page')waiting.set(row.item.id,row);
     const build=rowsToInstall.filter(r=>r.action!=='page');
     for(const source of new Set(build.map(r=>r.item.sourceId))){
+      notify('building');
+      await yieldToWorkbench();
       const group=build.filter(r=>r.item.sourceId===source);
       console.log((options.audit?'验收 ':'构建 ')+source+' · '+group.length);
       let records;
       try{
-        records=options.audit?group.map(row=>({row})):await buildComponents(group,options,issue);
+        if(options.audit)records=group.map(row=>({row}));
+        else{
+          const {buildComponents}=await import('./native.mjs');
+          records=await buildComponents(group,options,issue);
+        }
       }catch(error){
         for(const row of group)issue(row,message(error));
         console.warn(source,message(error));checkpoint();continue;
       }
-      for(let i=0;i<records.length;i+=9){
-        const batch=records.slice(i,i+9);
+      const batchSize=background?3:9;
+      for(let i=0;i<records.length;i+=batchSize){
+        await yieldToWorkbench();
+        const batch=records.slice(i,i+batchSize);
         if(!options.audit&&!options['no-capture']){
           await parallel(batch,Math.min(options.jobs,2),async entry=>{
             const {row,record}=entry;
@@ -135,8 +175,10 @@ async function main(){
       }
     }
     const queue=[...waiting.values()];
+    if(queue.length)notify('recording');
     if(queue.length)console.log('准备检查公开演示 '+queue.length+' 项');
     for(let i=0;i<queue.length;i+=options.jobs){
+      await yieldToWorkbench();
       const group=[];
       await parallel(queue.slice(i,i+options.jobs),options.jobs,async row=>{
         try{group.push({row,record:await capture(row,runtime,options)})}
@@ -150,6 +192,8 @@ async function main(){
     ' · 已用 '+Math.floor((Date.now()-Date.parse(report.started))/1000)+' 秒'),60000);
   progress.unref();
   try{
+    notify('preparing');
+    await yieldToWorkbench();
     await bootstrap();
     runtime=await browserTools(!options.audit&&!options['no-capture']);
     check=await inspector(runtime.browser);
@@ -170,4 +214,7 @@ async function main(){
     await runtime?.browser.close();
   }
 }
-main().catch(e=>{console.error(message(e));process.exitCode=1});
+main().catch(e=>{
+  notify(e.code==='EBUSY'?'waiting':e.code==='ENOSPC'?'low-space':'failed');
+  console.error(message(e));process.exitCode=1;
+});

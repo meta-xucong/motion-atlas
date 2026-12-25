@@ -20,18 +20,20 @@ export const save=(file,data)=>put(file,JSON.stringify(data,null,2)+'\n');
 export const json=(file,fallback={})=>fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):fallback;
 export const message=e=>String(e.message||e).replaceAll(work,'<cache>').slice(0,280);
 export const indexFile=path.join(work,'index.json');
+const occupied=()=>Object.assign(Error('已有预览任务运行中。'),{code:'EBUSY'});
 export function lock(){
   mkdir(work);
   const file=path.join(work,'run.lock');
   if(fs.existsSync(file)){
     const pid=Number(fs.readFileSync(file,'utf8'));
     if(!Number.isSafeInteger(pid)||pid<1)throw Error('请检查 sync/run.lock');
-    try{process.kill(pid,0);throw Error('已有预览任务运行中。')}catch(error){
+    try{process.kill(pid,0);throw occupied()}catch(error){
       if(error.code!=='ESRCH')throw error;
       fs.unlinkSync(file);
     }
   }
-  fs.writeFileSync(file,String(process.pid),{flag:'wx'});
+  try{fs.writeFileSync(file,String(process.pid),{flag:'wx'})}
+  catch(error){throw error.code==='EEXIST'?occupied():error}
   process.once('exit',()=>{try{if(fs.readFileSync(file,'utf8')===String(process.pid))fs.unlinkSync(file)}catch{}});
 }
 export function installed(index,dir=local){
@@ -73,6 +75,9 @@ export function storeAsset(body,ext){
 export function command(executable,args,{cwd=work,timeout=300000,input}={}){
   return new Promise((resolve,reject)=>{
     const proc=spawn(executable,args,{cwd,windowsHide:true,shell:false,stdio:['pipe','ignore','pipe'],timeout});
+    const stop=()=>{if(proc.pid&&proc.exitCode===null&&proc.signalCode===null)proc.kill()};
+    process.once('exit',stop);
+    proc.once('close',()=>process.removeListener('exit',stop));
     let output='';
     proc.stderr.on('data',b=>{output=(output+b).slice(-1300)});
     proc.stdin.on('error',()=>{});
@@ -104,7 +109,8 @@ export async function bootstrap(){
   mkdir(tools);
   packages.forEach((f,i)=>put(path.join(tools,f),bodies[i]));
   console.log('准备独立预览依赖…');
-  await command(process.execPath,[process.env.npm_execpath,'ci','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--prefer-offline'],{cwd:tools,timeout:600000});
+  const timeout=process.env.MOTION_PREVIEW_WORKER==='1'?1800000:600000;
+  await command(process.execPath,[process.env.npm_execpath,'ci','--ignore-scripts','--no-audit','--no-fund','--legacy-peer-deps','--prefer-offline'],{cwd:tools,timeout});
   save(stamp,{version});
 }
 

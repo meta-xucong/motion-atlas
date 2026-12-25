@@ -24,7 +24,9 @@ export async function recordComponent(row,record,{browser,encoder},base,inspect)
     serviceWorkers:'block',permissions:[],acceptDownloads:false,reducedMotion:'no-preference'});
   const tmp=path.join(work,randomUUID()+'.webm');
   const close=()=>page.context().close().catch(()=>{});
-  const timer=setTimeout(close,45000);
+  // Software WebGL can take several seconds to warm up on a busy desktop.
+  const fluid=id==='rb-liquid-ether';
+  const timer=setTimeout(close,fluid?105000:45000);
   try{
     page.setDefaultTimeout(8500);
     const preview=base+'inspect';
@@ -46,7 +48,7 @@ export async function recordComponent(row,record,{browser,encoder},base,inspect)
     const start=Date.now(),frames=[],interval=mode==='gradient'?154:mode==='rays'?195:84;
     for(let i=0;i<34;i++){
       await tick(i);
-      frames.push(await page.screenshot({type:'jpeg',quality:92,clip,timeout:4500}));
+      frames.push(await page.screenshot({type:'jpeg',quality:92,clip,timeout:fluid?12000:4500}));
       const delta=start+interval*(i+1)-Date.now();
       if(delta>0)await page.waitForTimeout(delta);
     }

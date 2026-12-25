@@ -25,6 +25,8 @@ async function show(){
     'au-primitives-react-aria-context-menu':{checkAnimation:'pop'}
   }[id]||{};
   const sample=Icon?<Component size={138} strokeWidth={1.7} animate animateOnHover loop loopDelay={420}/>:
+    id==='rb-liquid-ether'?<Component resolution={.24} maxDevicePixelRatio={1} cursorSize={68}
+      intensity={1.25} autoDemo autoResumeDelay={500}/>:
     id==='rb-click-spark'?React.cloneElement(renderSample(React,Component,id),
       {sparkRadius:82,sparkSize:36,sparkWidth:4,sparkCount:12,duration:710}):
     id.startsWith('rb-')?renderSample(React,Component,id):<Component id={id} {...props}/>;

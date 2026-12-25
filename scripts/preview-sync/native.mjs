@@ -60,6 +60,7 @@ function dimensions(row){
   if(id==='au-primitives-radix-ui-dropdown-menu')return [510,804];
   if(/^au-primitives-.*-(context-menu|dropdown-menu|menubar)$/.test(id))return [480,568];
   if(id.startsWith('au-icon-'))return [288,222];
+    if(id==='rb-liquid-ether')return [448,320];
   if(s==='rb')return [670,370];
   if(s==='sonner')return [520,340];
   if(s==='tailwind')return [420,285];

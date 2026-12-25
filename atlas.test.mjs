@@ -56,11 +56,27 @@ test('private previews stay outside the public distribution',async t=>{
   assert.deepEqual(await (await fetch(base+'/api/official-previews',{headers:{'Sec-Fetch-Site':'cross-site'}})).json(),{});
 });
 
+test('an embedded server never starts a download and only the local workbench can control it',async t=>{
+  const base=await serve(t),url=base+'/api/preview-sync';
+  const {state}=await (await fetch(url)).json();
+  assert.equal(state,'disabled');
+  for(const action of ['pause','resume']){
+    const control=headers=>fetch(url+'/'+action,{method:'POST',headers});
+    const local={Origin:base,'X-Motion-Atlas':'preview-sync'};
+    assert.equal((await control({Origin:base})).status,403);
+    assert.equal((await control({...local,Origin:'https://example.org'})).status,403);
+    assert.equal((await control(local)).status,409);
+  }
+  for(const privatePath of ['/.local-motion/sync/background.json','/.local-motion/sync/index.json']){
+    assert.equal((await fetch(base+privatePath)).status,404);
+  }
+});
+
 test('local routes serve the workbench, demo and preview',async t=>{
   const base=await serve(t);
   for(const url of ['/','/resources.json','/chat.js','/chat.css','/style.css','/ui-kit.js',
     '/assets/tool-lab.js','/assets/handoff.js','/assets/preview.js','/assets/loom.js','/assets/gallery.js','/assets/studies.js','/assets/results.js',
-    '/assets/scenes.js','/assets/featured.js','/assets/preview-health.js','/preview-check',
+    '/assets/scenes.js','/assets/featured.js','/assets/preview-health.js','/assets/preview-sync.js','/preview-check',
     '/assets/atlas-song.woff2','/assets/icons.svg','/studio-v2/','/studio-v2/Refract-Studio.html',
     ...['form','signal','matter','studio'].map(image=>'/studio-v2/'+image+'.webp')]){
     const res=await fetch(base+url);

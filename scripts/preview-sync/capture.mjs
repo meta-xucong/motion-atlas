@@ -58,16 +58,20 @@ export function permitted(url,item){
     return hosts.includes(u.hostname)&&!/(?:^|\/)(?:login|sign-in|checkout|auth)(?:\/|$)/i.test(u.pathname);
   }catch{return false}
 }
-async function prepare(page,row){
+async function prepare(page,row,attempt){
   const {item,rule}=row;
   if(!permitted(rule.view,item))throw Error('非官方预览地址');
-  const res=await page.goto(rule.view,{waitUntil:'domcontentloaded',timeout:24000});
+  // On retries a slow auxiliary script should not block a working demo.
+  // Require the actual stage, access checks and pixel verification either way.
+  const early=attempt>1&&item.sourceId==='ac';
+  const res=await page.goto(rule.view,{waitUntil:early?'commit':'domcontentloaded',timeout:24000});
   if(!res?.ok())throw Object.assign(Error('官方演示 HTTP '+res?.status()),{permanent:[401,403,404,410].includes(res?.status())});
-  if(!permitted(page.url(),item)||/not found|just a moment|^404|sign in|^error\b|access denied/i.test(await page.title()))
-    throw Object.assign(Error('演示不可公开访问'),{permanent:true});
   const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
   const stage=page.locator(selector(item,rule.view)).filter({visible:true}).first();
-  await stage.waitFor({state:'visible',timeout:8500});
+  if(early)await stage.waitFor({state:'visible',timeout:35000});
+  if(!permitted(page.url(),item)||/not found|just a moment|^404|sign in|^error\b|access denied/i.test(await page.title()))
+    throw Object.assign(Error('演示不可公开访问'),{permanent:true});
+  if(!early)await stage.waitFor({state:'visible',timeout:8500});
   if(!full)await stage.evaluate(el=>el.scrollIntoView({behavior:'instant',block:'center'}));
   if(item.sourceId==='dnd')await page.locator('#storybook-root > *').first().waitFor({state:'attached'});
   if(item.series==='charts')await page.locator('.recharts-wrapper svg.recharts-surface').first().waitFor({state:'visible'});
@@ -139,7 +143,7 @@ async function film(page,row,stage,clip,attempt,centered){
     const safe=await element.evaluate(el=>!el.closest('a,form,[disabled]')&&!/pay|buy|log in|sign in|sign up|subscribe|delete|remove|download|copy|share|send|install|open in|checkout|debug|sign out|publish/i.test(el.innerText+' '+el.getAttribute('aria-label'))).catch(()=>false);
     if(safe){control={x:rect.x+rect.width/2,y:rect.y+rect.height/2};break}
   }
-  if(/-3d-card|-aurora-background|hover|parallax|code-comparison/.test(row.item.id))control=null;
+  if(/-3d-card|-aurora-background|^ac-vortex$|hover|parallax|code-comparison/.test(row.item.id))control=null;
   const start=slide?{x:x+w*.5,y:y+h*.5}:control||{x:x+w*.35,y:y+h*.48};
   const input=stage.locator('input[type="text"]:visible,input:not([type]):visible,textarea:visible').first();
   const type=/input|search|placeholder|textarea/.test(row.item.id)&&await input.count();
@@ -202,13 +206,15 @@ export async function capture(row,{browser,encoder},options){
       colorScheme:shapes?'dark':'light',proxy:captureProxy(),
       acceptDownloads:false,serviceWorkers:'block',permissions:[],locale:'en-US',reducedMotion:'no-preference'});
     const close=()=>page.context().close().catch(()=>{});
-    const timer=setTimeout(close,52000);
+    const timer=setTimeout(close,item.sourceId==='ac'&&attempt>1?105000:52000);
     page.setDefaultTimeout(8000);
     const tmp=path.join(work,randomUUID()+'.webm');
     try{
       // No persistent browser profile, login, form submission or links out of the demo.
       await page.context().route('**/*',async route=>{
         const r=route.request(),u=new URL(r.url());
+        // These tracking scripts can block hydration of the Aceternity docs.
+        if(item.sourceId==='ac'&&['analytics.aceternity.com','files.tlt-cdn.com'].includes(u.hostname))return route.abort();
         if(!['GET','HEAD'].includes(r.method())||u.protocol!=='https:'||
           /^(localhost$|127\.|0\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(u.hostname)||
           r.isNavigationRequest()&&r.frame()===page.mainFrame()&&!permitted(u,item))return route.abort();
@@ -220,7 +226,7 @@ export async function capture(row,{browser,encoder},options){
       });
       page.on('dialog',d=>d.dismiss().catch(()=>{}));
       page.on('popup',p=>p.close().catch(()=>{}));
-      const {stage,clip,centered}=await prepare(page,row);
+      const {stage,clip,centered}=await prepare(page,row,attempt);
       if(rule.static){
         const still=await page.screenshot({type:'jpeg',quality:95,clip});
         if(centered&&!inFrame(await stage.boundingBox(),clip,true))throw Error('取景时页面发生偏移');
