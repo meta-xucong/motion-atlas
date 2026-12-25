@@ -146,6 +146,18 @@ body:has(dialog[open]) { overflow: hidden }
   letter-spacing: .055em; margin: clamp(24px,4svh,64px) 0 14px;
 }
 .current .reply,.thinking { animation: enter .54s var(--ease) both }
+.current .reply:is(.grill-draft,.stream-done) { animation: none }
+.grill-draft .assistant-name { flex-wrap: wrap; gap: 6px 10px }
+.grill-draft .assistant-name span,.grill-draft time { color: var(--muted); font-size: 12px; letter-spacing: 0 }
+.grill-draft time { font-variant-numeric: tabular-nums }
+.grill-draft [data-stop] { margin-left: auto; font-size: 13px }
+.grill-draft .writing::after {
+  content: ""; display: inline-block; width: .1em; min-width: 2px; height: .95em;
+  margin-left: 3px; vertical-align: -.08em; background: var(--copper);
+  animation: grill-caret 1s ease-in-out infinite alternate;
+}
+@keyframes grill-caret { to { opacity: .25 } }
+@media (prefers-reduced-motion: reduce) { .grill-draft .writing::after { animation: none } }
 .thinking {
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
   min-height: clamp(180px,29svh,285px); padding: clamp(22px,4vw,50px);
@@ -175,7 +187,8 @@ body:has(dialog[open]) { overflow: hidden }
 .option-list button { display: flex; align-items: center; gap: 22px; width: 100%; text-align: left; padding: clamp(12px,1.9svh,24px) 0; border-top: 1px solid var(--rule); font-size: clamp(16px,1.35vw,21px); transition: color .32s,padding .4s var(--ease) }
 .option-list small { font: 400 12px/1.5 Arial,sans-serif; color: var(--copper); letter-spacing: .08em }
 .option-list .icon { margin-left: auto; color: #96877a; transition: transform .45s var(--ease) }
-.option-list button:hover { color: var(--copper); padding-inline: 8px }
+.option-list button:enabled:hover { color: var(--copper); padding-inline: 8px }
+.grill-draft .option-list button:disabled { color: var(--ink); opacity: 1; -webkit-text-fill-color: currentColor }
 .option-list button:hover .icon { transform: translate(2px,-2px); color: var(--copper) }
 .question-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 16px; font-size: 13px; color: var(--muted) }
 .question-footer button { font-size: 13px; color: var(--ink) }

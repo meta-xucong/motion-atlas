@@ -42,6 +42,7 @@ addEventListener('pagehide',()=>{
   activeRequest=null;
   clearInterval(clock);
   pending=false;
+  progress=null;
   controller.abort();
   const last=turns.at(-1);
   if(last?.role==='user'){
@@ -120,9 +121,19 @@ function turnHTML(turn,active=false) {
   return '<div class="reply">'+answer(turn.response,active)+'</div>';
 }
 
+// Follow a long brief only while its reader is still at the bottom.
+function followingBrief(){
+  const pane=$('thread');
+  return $('liveDraft')?.dataset.phase==='brief' && !thread.querySelector('.history[open]') &&
+    pane.scrollHeight-pane.clientHeight-pane.scrollTop<=8;
+}
+
 // Keep the last exchange in focus. Previous grids are only mounted on demand.
 function render({fresh=false}={}) {
   if ($('conversation').hidden) return;
+  const streamed=$('liveDraft')&&!$('liveDraft').hidden&&turns.at(-1)?.response?.kind==='grill';
+  const scrollTop=$('thread').scrollTop;
+  const follow=streamed&&scrollTop>0&&followingBrief();
   disposePreviews(thread);
   const last = turns.findLastIndex(t=>t.role==='user');
   const start = Math.max(0,last);
@@ -130,7 +141,8 @@ function render({fresh=false}={}) {
   const now = turns.slice(start).map(t=>turnHTML(t,true)).join('');
   const lastTurn=turns.at(-1);
   const current=lastTurn?.response;
-  const status='<section class="thinking" aria-label="等待结果"><div role="status">'+icon('Sparkles')+
+  const status='<div class="reply grill-draft" id="liveDraft" hidden></div>'+
+    '<section class="thinking" aria-label="等待结果"><div role="status">'+icon('Sparkles')+
     '<strong id="progressLabel"></strong><span></span></div><p id="progressHint"></p>'+
     '<div class="wait-tools"><time id="elapsed"></time><button class="link" type="button" data-stop>停止分析</button></div></section>';
   const issue=lastTurn?.issue;
@@ -139,9 +151,13 @@ function render({fresh=false}={}) {
     '</button><button class="link" type="button" data-local>使用本地模式 '+icon('ArrowRight')+'</button></div></section>':'';
   thread.classList.toggle('narrow',current?.phase!=='recommend');
   thread.innerHTML = history+'<div class="current">'+now+(pending ? status : failure)+'</div>';
+  if(streamed)thread.querySelector('.current .reply')?.classList.add('stream-done');
   syncBriefActions();
   syncPicks?.();
-  if(pending)updateProgress();
+  if(pending){
+    if(progress?.draft)showDraft(progress.draft);
+    updateProgress();
+  }
   const older = thread.querySelector('.history');
   if (older) older.ontoggle=()=>{
     const body=older.querySelector('div');
@@ -158,7 +174,7 @@ function render({fresh=false}={}) {
   else if (current?.hasMore===false || (current?.mode==='browse' && current.nextOffset>=current.total)) message.placeholder='已展示完毕，可以调整需求…';
   else message.placeholder='补充偏好，或输入「更多」继续查看…';
   mountPreviews(thread);
-  if(fresh) $('thread').scrollTop=0;
+  if(fresh) $('thread').scrollTop=follow?$('thread').scrollHeight:streamed?scrollTop:0;
 }
 
 function syncBriefActions(){
@@ -267,6 +283,7 @@ function restart() {
   activeRequest?.abort();
   activeRequest=null;
   pending=false;
+  progress=null;
   clearInterval(clock);
   turns=[];
   $('announcer').textContent='';
@@ -277,10 +294,81 @@ function restart() {
   message.focus({preventScroll:true});
 }
 
+// Only the final, validated response goes through turnHTML and persist().
+// Patch individual text nodes so incoming tokens never remount the composer.
+function showDraft(draft){
+  const root=$('liveDraft');
+  if(!root)return;
+  const follow=draft?.phase==='brief'&&followingBrief();
+  const valid=draft?.phase==='ask'||draft?.phase==='brief';
+  root.hidden=!valid;
+  root.nextElementSibling.hidden=valid;
+  if(!valid){
+    root.replaceChildren();
+    delete root.dataset.phase;
+    return;
+  }
+  const ask=draft.phase==='ask';
+  if(root.dataset.phase!==draft.phase){
+    root.dataset.phase=draft.phase;
+    const label=ask?'需求访谈':'需求单';
+    const group=(key,label)=>'<section hidden><h3>'+label+'</h3><ul data-lines="'+key+'"></ul></section>';
+    root.innerHTML='<div class="assistant-name">'+icon('Sparkles')+label+
+      '<span role="status">生成中</span><time aria-hidden="true"></time>'+
+      '<button class="link" type="button" data-stop>停止</button></div>'+
+      '<article class="'+(ask?'question-panel':'project-brief')+'"><h2 hidden></h2><p class="understanding" hidden></p>'+
+      (ask?'<div class="option-list" hidden></div>':group('scope','本次交付')+group('decisions','任务范围')+
+        group('open','待定与建议')+group('checks','验收标准'))+'</article>';
+  }
+  let changed;
+  function write(el,text){
+    const next=text||'';
+    if(el.textContent!==next){
+      el.textContent=next;
+      if(next)changed=el;
+    }
+    el.hidden=!next;
+  }
+  write(root.querySelector('.understanding'),draft.summary);
+  write(root.querySelector('h2'),ask?draft.question:draft.title);
+  for(const list of root.querySelectorAll('.option-list, [data-lines]')){
+    const key=list.dataset.lines;
+    const rows=ask?draft.options:key==='scope'?(draft.scope?[draft.scope]:[]):draft[key];
+    (ask?list:list.parentNode).hidden=!rows.length;
+    while(list.children.length>rows.length)list.lastElementChild.remove();
+    rows.forEach((text,i)=>{
+      let row=list.children[i];
+      if(!row){
+        row=document.createElement(ask?'button':'li');
+        if(ask){
+          row.type='button';
+          row.disabled=true;
+          row.innerHTML='<small>0'+(i+1)+'</small><span></span>';
+        }
+        list.append(row);
+      }
+      write(ask?row.querySelector('span'):row,text);
+    });
+  }
+  if(changed){
+    root.querySelector('.writing')?.classList.remove('writing');
+    changed.classList.add('writing');
+    if(follow)$('thread').scrollTop=$('thread').scrollHeight;
+  }
+}
+
 function updateProgress(){
   if(!$('elapsed') || !progress)return;
   const {start,local,browse,direct,attempt,reason,timeoutMs,design}=progress;
   const seconds=Math.floor((Date.now()-start)/1000);
+  if(progress.draft){
+    const root=$('liveDraft');
+    const state=Date.now()-progress.updated>8000?'等待后续内容':'生成中';
+    const label=root.querySelector('[role=status]');
+    if(label.textContent!==state)label.textContent=state;
+    root.querySelector('time').textContent=seconds+' 秒';
+    return;
+  }
   $('elapsed').textContent='已等待 '+seconds+' 秒';
   const title=browse?'正在读取目录':local?'正在匹配本地目录':attempt===2?'正在重试 Codex（第 2 次）':
     direct?(design?'Codex 正在选择设计工具':'Codex 正在筛选案例'):'Codex 正在分析需求';
@@ -316,7 +404,17 @@ async function requestAnswer(transcript,controller,options){
         const data=JSON.parse(line);
         if(data.event==='failure')throw failure(data);
         if(data.event==='result')return data.response;
-        if(data.event==='progress' && activeRequest===controller){
+        if(activeRequest!==controller||controller.signal.aborted)continue;
+        if(data.event==='draft'){
+          progress.draft=data.draft;
+          progress.updated=Date.now();
+          showDraft(data.draft);
+          updateProgress();
+        }else if(data.event==='progress'){
+          if(progress.draft){
+            progress.draft=null;
+            showDraft(null);
+          }
           Object.assign(progress,data);
           updateProgress();
         }
@@ -377,6 +475,7 @@ async function sendMessage(command,{retry=false,local=false}={}) {
       clearInterval(clock);
       activeRequest=null;
       pending=false;
+      progress=null;
       persist();
       inputState();
       render({fresh:true});

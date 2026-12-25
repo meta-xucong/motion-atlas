@@ -129,6 +129,26 @@ node .agents/skills/motion-atlas/scripts/search.mjs --query "品牌官网 金色
 
 支持 `--source rb,mp`、`--type background,text` 和 `--exclude id,id`。类型与来源名称见脚本输出和目录。
 
+## 在网页中边生成边阅读
+
+默认使用 `codex exec`，收到并校验完整答复后即可显示，无需等进程退出。要让「逐步提问」中的问题、选项和需求单分段出现，可以启用本机常驻服务。
+
+在仓库根目录创建 `.local-motion/grill-service.json`，将 `<MODEL_ID>` 换成你当前使用的 Codex 模型 ID，保存后重启工作台。已有该文件时保留自己的模型设置。这个文件只存于本机，请勿填写密钥。
+
+```json
+{
+  "transport": "resident",
+  "model": "<MODEL_ID>",
+  "prewarm": true
+}
+```
+
+打开工作台，输入「我想做个网站」或「我想剪个视频」。生成时可以先写下一条回答，选项和确认按钮会在整轮校验通过后开放。长需求单会跟随最新内容，向上翻阅时暂停跟随。网络或 CLI 集中返回正文时，内容可能一次出现。
+
+完成一轮后，在[状态接口](http://127.0.0.1:4174/api/status)查看 `codex.grill.last`。`resident` 表示本轮使用常驻服务，`exec` 表示使用兼容模式。常驻服务需要支持 `app-server` 的 Codex CLI，启动不兼容时会尝试用同一模型执行 `codex exec`。
+
+预热仅准备空会话，不会自动发送问题。每轮使用独立的临时会话，服务闲置 30 分钟后退出。将 `prewarm` 设为 `false` 可关闭预热，将 `transport` 改为 `exec` 可关闭常驻服务。修改后重启工作台。
+
 ## AI 与隐私
 
 网页调用本机已登录的 Codex CLI。Windows 自动查找 npm 安装路径，也可用 `CODEX_CLI_JS` 指向 codex.js，或用 `CODEX_BIN` 指定可执行文件。其他系统默认从 PATH 查找 codex。CLI 会将对话和候选目录发送给模型服务，可能消耗用量。工作台仅监听 127.0.0.1。

@@ -38,13 +38,14 @@ export function briefText(b){
     ...(b.open.length?['待定与建议',...b.open.map(t=>'· '+t)]:[]),
     '验收标准',...b.checks.map(t=>'· '+t)].join('\n');
 }
+export const validGrillQuestion=question=>!!question&&question.length<=180&&!/[?？]./.test(question);
 export function validateGrill(value,{finish=false,mode='codex'}={}){
   const invalid=()=>{throw Object.assign(new Error('访谈内容不完整，请重试。'),{code:'invalid'})};
   if(!value||!['web','video','other'].includes(value.domain))invalid();
   const base={domain:value.domain,mode,kind:'grill',phase:value.phase,focus:'none',matches:[],toolMatches:[],options:[],checks:[],summary:clean(value.summary,180)};
   if(value.phase==='ask'&&!finish){
     const options=lines(value.options),question=line(value.question);
-    if(!question||question.length>180||/[?？].+[^?？]/.test(question)||options.length===1||options.length>4||
+    if(!validGrillQuestion(question)||options.length===1||options.length>4||
       options.some(s=>s.length>100)||options.length!==(value.options?.length??0))invalid();
     const recommended=options[value.recommended-1]?Number(value.recommended):0;
     return {...base,question,options,recommended,reason:recommended?clean(value.reason,85):''};
