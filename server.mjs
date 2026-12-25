@@ -8,6 +8,10 @@ import {wantsGrill,finishGrill,approveGrill,localGrill} from './grill.mjs';
 import {tools,groups} from './design-tools.mjs';
 import {designIntent,designPool,localDesign} from './design-engine.mjs';
 import {createHandoff} from './handoff.mjs';
+import {createBoard} from './workbench-server.mjs';
+import {previewIndex,defaultModes} from './.agents/skills/motion-atlas/scripts/preview-index.mjs';
+import {preferenceWeights} from './.agents/skills/motion-atlas/scripts/preferences.mjs';
+import {annotatedMaterial} from './motion-profile.mjs';
 import {motionPool,completeMotion,examplesForPlan,planPool} from './matching.mjs';
 import { localInterview } from './interview.mjs';
 import {collection} from './.agents/skills/motion-atlas/scripts/originals.mjs';
@@ -22,9 +26,12 @@ export const inspectionPreviews=new Map();
 export const previewPrefix='/local-motion/real/'+randomUUID()+'/';
 const privateTypes={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',jpg:'image/jpeg',webp:'image/webp',mp4:'video/mp4',svg:'image/svg+xml',png:'image/png',webm:'video/webm'};
 const resourceIndex = JSON.parse(await readFile(path.join(root, 'resources.json'), 'utf8'));
-const baseItems=catalogWithStudies(resourceIndex.items);
+const formats=await previewIndex(root);
+const annotated=item=>({...item,material:annotatedMaterial(item,formats)});
+const baseItems=catalogWithStudies(resourceIndex.items).map(annotated);
 let catalog=baseItems,media=new Map(),ownIssues=0,revision;
-const handoff=createHandoff(catalog);
+const handoff=createHandoff(catalog,{formats:()=>previewIndex(root)});
+const board=createBoard({dir:process.env.MOTION_BOARD_DIR,instance:process.env.MOTION_BOARD_INSTANCE,root,handoff,refreshOriginals});
 const lookupKeys=items=>new Set(items.flatMap(item=>[item.id,item.name.toLowerCase(),...(item.demos||[])]));
 let caseKeys=lookupKeys(catalog);
 async function refreshOriginals(){
@@ -40,7 +47,7 @@ async function refreshOriginals(){
   const hash=JSON.stringify(next.items);
   ownIssues=next.issues.length;
   if(hash===revision)return;
-  catalog=baseItems.concat(next.items);
+  catalog=baseItems.concat(next.items.map(annotated));
   media=next.assets;
   handoff.updateCatalog(catalog);
   caseKeys=lookupKeys(catalog);
@@ -64,6 +71,7 @@ function designBrief(turns) {
   }).join('，');
 }
 
+const rankedMatches=(query,items)=>items.slice(0,20).map(item=>({id:item.id,reason:matchReason(item,query)}));
 export function localMatch(query, items) {
   if(items.length && items[0].types) return searchResources(items,query,20).map(item=>({
     id:item.id, reason:matchReason(item,query)
@@ -122,6 +130,8 @@ const staticFiles = new Map([
   ['/ui-kit.js', ['ui-kit.js', 'text/javascript; charset=utf-8']],
   ['/chat.js', ['chat.js', 'text/javascript; charset=utf-8']],
   ['/chat.css', ['chat.css', 'text/css; charset=utf-8']],
+  ['/assets/board.js',['public/assets/board.js','text/javascript; charset=utf-8']],
+  ['/assets/board.css',['public/assets/board.css','text/css; charset=utf-8']],
   ['/design-tools.mjs',['design-tools.mjs','text/javascript; charset=utf-8']],
   ['/design-engine.mjs',['design-engine.mjs','text/javascript; charset=utf-8']],
   ...['synced','catalog-art','catalog-interface','catalog-data','catalog-motion','icon-shapes','tool-lab','handoff','lettering','atmosphere','composition','controls','interface','original-scene'].map(name=>['/assets/'+name+'.js',['public/assets/'+name+'.js','text/javascript; charset=utf-8']]),
@@ -144,6 +154,8 @@ const staticFiles = new Map([
 ]);
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if(board&&(url.pathname==='/api/board'||url.pathname==='/api/board/identity'))return board.route(req,res,url,json);
+  if(board&&url.pathname.startsWith('/api/handoff/'))await board.read();
   if(req.method==='GET'&&(url.pathname==='/resources.json'||url.pathname==='/api/status')){
     await refreshOriginals()
     if(url.pathname==='/resources.json')return json(res,200,{...resourceIndex,items:catalog,counts:counts(),ownIssues});
@@ -161,7 +173,8 @@ export const server = http.createServer(async (req, res) => {
     const readIndex=file=>readFile(file,'utf8').then(JSON.parse).catch(()=>({}));
     const [legacy,index,classic]=await Promise.all([readIndex(path.join(previewRoot,'catalog.json')),
       readIndex(path.join(syncRoot,'index.json')),readIndex(path.join(root,'.local-motion/build/manifest.json'))]);
-    const modes={...legacy?.modes},synced={},notes={...legacy?.notes},known=new Set(classic?.ids||[]);
+    const spec=await readIndex(path.join(previewRoot,'spec.json'));
+    const modes=defaultModes(legacy,spec),synced={},notes={...legacy?.notes},known=new Set(classic?.ids||[]);
     for(const {id} of baseItems){
       const row=inspectionPreviews.get(id)||index?.[id];
       if((modes[id]||known.has(id))&&!row?.preferRecording)continue;
@@ -291,6 +304,7 @@ export const server = http.createServer(async (req, res) => {
     const finish=finishGrill(last)||data.summarize===true||(!previous&&data.direct===true&&!data.local);
     const design=!grill&&intent!=='motion';
     const directory=intent==='directory';
+    const prefs=grill||directory?undefined:await preferenceWeights(catalog);
     const more=!fromBrief&&/更多|下一批|再来|继续推荐|换一批/.test(last);
     let plan,brief,exclude=[],context,examples;
     if(design){
@@ -300,7 +314,7 @@ export const server = http.createServer(async (req, res) => {
       brief=directory?last:designBrief(context)||last;
       plan=designPool(brief,{directory,exclude});
       if(directory)return json(res,200,handoff.issue(localDesign(brief,plan,'browse'),brief));
-      examples=planPool(catalog,brief,exclude);
+      examples=planPool(catalog,brief,exclude,prefs);
       plan.examples=examples.slice(0,48);
       if(more&&previous?.shownIds.some(id=>caseKeys.has(id))){
         const next=examplesForPlan({phase:'recommend',mode:'local',kind:'design',toolMatches:[],
@@ -315,7 +329,7 @@ export const server = http.createServer(async (req, res) => {
     const motionTurns=lookup?transcript.slice(-1):transcript.slice(1+transcript.findLastIndex(m=>m.role==='assistant'&&m.kind==='design'));
     const query=design?brief:explicitBrowse?last:browse?previous.browseQuery:userSearchText(motionTurns);
     const shown=new Set(motionTurns.flatMap(m=>m.shownIds || []));
-    const candidates=design||grill?[]:exactReferences.length?exactReferences:motionPool(catalog,query,!browse&&more?shown:[],browse);
+    const candidates=design||grill?[]:exactReferences.length?exactReferences:motionPool(catalog,query,!browse&&more?shown:[],browse,prefs);
     const pool=browse?candidates:candidates.filter(item=>!item.referenceKind);
     if(!grill&&!design && browse) {
       // For directory browsing, lead with playable examples within the selected scope.
@@ -328,7 +342,7 @@ export const server = http.createServer(async (req, res) => {
         matches:page.map(x=>({id:x.id,reason:x.description,placement:x.original?'本机原创项目':'参见官方文档的使用示例',tradeoff:''}))},query));
     }
     const empty={phase:'recommend',mode:'empty',focus:'none',question:'',options:[],hasMore:false,
-      summary:more?'符合要求的案例已全部展示。可放宽来源或调整类型。':'没有找到符合这些条件的案例。可减少一个限制，或试试「极光背景」「轮播」「磁吸按钮」。',matches:[]};
+      summary:more?'符合要求的案例已全部展示。':'可以调整筛选条件。',matches:[]};
     if(!grill&&!design&&!pool.length&&(direct||more||browse||data.local))return json(res,200,empty);
     function finalize(answer){
       if(grill)return handoff.issueBrief(answer,previous?.kind==='grill'?previous.ticket:undefined);
@@ -341,7 +355,7 @@ export const server = http.createServer(async (req, res) => {
     function respondLocal(diagnostic){
       try{
         const answer=grill?localGrill(transcript,finish):design?localDesign(query,plan):
-          {...localInterview(motionTurns,pool,localMatch,{direct:direct||more||data.local===true}),mode:'local'};
+          {...localInterview(motionTurns,pool,rankedMatches,{direct:direct||more||data.local===true}),mode:'local'};
         return json(res,200,{...finalize(answer),diagnostic});
       }catch(error){
         if(error.code==='too-long')return json(res,413,{error:'本地需求单过长，请精简回答或重试智能分析。'});
@@ -393,13 +407,14 @@ export const server = http.createServer(async (req, res) => {
     const controller=new AbortController();
     res.on('close',()=>{if(!res.writableEnded)controller.abort()});
     try {
-      const candidates=motionPool(items,query).filter(item=>!item.referenceKind);
+      const candidates=motionPool(items,query,[],false,await preferenceWeights(catalog)).filter(item=>!item.referenceKind);
       if(!candidates.length)return json(res,200,{mode:'empty',summary:'没有符合条件的案例。',matches:[]});
       const answer=await askCodex(candidates.slice(0,84),{query,direct:true,signal:controller.signal});
       return json(res,200,handoff.issue(completeMotion(answer,candidates,query),query));
     } catch(error) {
-      if(!res.destroyed)return json(res,200,handoff.issue(completeMotion({phase:'recommend',mode:'local',summary:'按本地目录匹配。',matches:localMatch(query,items),
-        diagnostic:{code:error.code||'failed',attempts:error.attempts||1}},motionPool(items,query).filter(item=>!item.referenceKind),query),query));
+      const local=motionPool(items,query,[],false,await preferenceWeights(catalog)).filter(item=>!item.referenceKind);
+      if(!res.destroyed)return json(res,200,handoff.issue(completeMotion({phase:'recommend',mode:'local',summary:'按本地目录匹配。',matches:rankedMatches(query,local),
+        diagnostic:{code:error.code||'failed',attempts:error.attempts||1}},local,query),query));
     } finally {busy=false}
   }
   if (req.method === 'GET' && staticFiles.has(url.pathname)) {
@@ -414,5 +429,8 @@ export const server = http.createServer(async (req, res) => {
   json(res, 404, { error: '未找到' });
 });
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  server.listen(port, '127.0.0.1', () => console.log('Motion Atlas: http://127.0.0.1:' + port));
+  server.listen(port, '127.0.0.1', async () => {
+    if(board)await board.ready(server);
+    console.log('Motion Atlas: http://127.0.0.1:' + server.address().port);
+  });
 }

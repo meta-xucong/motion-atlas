@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/chat.css">
   <link rel="stylesheet" href="/assets/design.css">
+  <script>if(location.hash.startsWith('#board/'))document.documentElement.classList.add('is-board')</script>
+  <style>.is-board #mast,.is-board #home{display:none}</style>
 </head>
 <body>
   <header class="mast" id="mast">
@@ -218,6 +220,15 @@
       <div id="peekStage"></div>
     </article>
   </dialog>
-  <script type="module" src="/chat.js"></script>
+  <script type="module">
+    const board=document.documentElement.classList.contains('is-board');
+    addEventListener('hashchange',()=>{if(board||location.hash.startsWith('#board/'))location.reload()});
+    if(board){
+      document.getElementById('home').hidden=true;
+      const link=document.createElement('link');
+      link.rel='stylesheet';link.href='/assets/board.css';document.head.append(link);
+      await import('/assets/board.js');
+    }else await import('/chat.js');
+  </script>
 </body>
 </html>

@@ -15,6 +15,19 @@ const labels={reference:'静态参考',pending:'待核验 · 仅看静帧',nativ
 const badgeFor=(item,mode)=>item.referenceKind&&['reel','adapted'].includes(mode)?
   referenceLabels[item.referenceKind]:mode==='study'&&item.sharedStudy===1?'专项示意':labels[mode];
 export const previewLabel = item => badgeFor(item,getPreviewMode(item.id));
+export function materialDetails(item){
+  const m=item.material;
+  if(!m||item.guide)return '';
+  const bars={突出:3,明显:2,轻微:1}[m.level]||0;
+  const route=m.cssOnly?'可用纯 CSS':m.engine==='待核实'?m.stack:m.engine;
+  const fields=[['触发',m.trigger],['示例技术栈',m.stack],['已知依赖',m.deps.join('、')||'待核实'],
+    ['WebGL',m.webgl==null?'待核实':m.webgl?'使用':/示例实测|组件实测/.test(m.basis)?'实测未用':'未使用'],['预估开销',m.cost],
+    ['移动端',m.mobile],['减弱动效',m.reduced],['技术依据',m.basis],['幅度依据',m.levelBasis],['默认预览',m.quality||'待评估']];
+  return '<details class="material-info"><summary><span class="level-bars" data-level="'+bars+'" aria-hidden="true"><i></i><i></i><i></i></span>'+
+    '<span>'+esc(item.referenceKind?'技术信息':'动效'+m.level)+'</span><span>'+esc(route)+'</span>'+icon('ChevronDown')+'</summary><dl>'+
+    fields.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+
+    '</dl></details>';
+}
 function studyHint(item){
   const gesture=({
     drag:'拖动或滑动画面，观察位置变化。',depth:'滚动或拖动预览。',swipe:'在画面内滑动切换。',symbol:'移动指针查看图标反馈。',plot:'移动指针观察数据变化。',
@@ -56,7 +69,7 @@ function entry({ item, match, rank }, mode, active) {
     '<span>'+String(rank).padStart(2,'0')+'　/　'+esc(sourceTitle(item))+(item.guide?' · 入门指南':'')+'</span><span data-kind>'+category+'</span></div>'+
     '<h3>'+(available?'<button type="button" data-expand="'+esc(item.id)+'">'+esc(item.name)+'</button>':
     '<a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">'+esc(item.name)+'</a>')+'</h3></div>'+
-    '<div class="result-copy">'+details(item,match,mode)+'</div>'+
+    '<div class="result-copy">'+details(item,match,mode)+materialDetails(item)+'</div>'+
     '<div class="card-footer">'+(active?pickButton(item):'')+official(item)+'</div>'+
     '<small class="case-note">'+(match.related&&mode==='codex'?'目录补充 · ':'')+
     esc(item.access||(item.original?'选用后可从原项目复用':item.preview ? licenses[item.sourceId]?.[0] : '授权请核对官网'))+'</small>'+
@@ -70,7 +83,7 @@ export function resultsHTML(response, active) {
   const docs = rows.filter(r=>!live(r.item));
   const browse = mode === 'browse';
   const canContinue = active && rows.length && (browse ? response.nextOffset < response.total : response.hasMore!==false);
-  const heading = browse ? (referenceLabels[response.referenceKind]||'浏览目录') : !rows.length ? '没有更多匹配' : mode==='related'?'配套动效':mode==='local'?'本地匹配结果':'为你推荐';
+  const heading = browse ? (referenceLabels[response.referenceKind]||'浏览目录') : !rows.length ? '没有符合条件的动效' : mode==='related'?'配套动效':mode==='local'?'本地匹配结果':'为你推荐';
   const counts = ['本批 '+rows.length+' 个'];
   const installed=onPage.filter(r=>local(r.item)).length;
   const count=(...modes)=>onPage.filter(r=>modes.includes(getPreviewMode(r.item.id))).length;
@@ -87,9 +100,10 @@ export function resultsHTML(response, active) {
   if(own)counts.push('本机原创 '+own+' 个');
   if(onPage.length>installed+own)counts.push((onPage.length-installed-own)+' 个示意');
   if (docs.length) counts.push(docs.length+' 个官网文档');
-  return '<section class="results">'+
+  const solo=onPage.length===1&&!docs.length&&!browse;
+  return '<section class="results'+(solo?' solo':'')+'">'+
     '<div class="result-top"><h2>'+heading+'</h2>'+
-    (rows.length ? '<div class="counts">'+counts.join('　/　')+'</div>' : '')+'</div>'+
+    (rows.length&&!solo ? '<div class="counts">'+counts.join('　/　')+'</div>' : '')+'</div>'+
     '<p class="response-summary">'+esc(summary)+'</p>'+
     (onPage.length ? '<div class="result-grid">'+onPage.map(r=>entry(r,mode,active)).join('')+'</div>' : '')+
     (docs.length ? '<div class="documents"><h3>官网文档 <small>'+docs.length+'</small></h3>'+
@@ -182,7 +196,7 @@ export function setupResults(catalog) {
     const button=e.target.closest('[data-expand]');
     if (!button) return;
     const group=button.closest('.collection,.result-grid');
-    sequence = Array.from(group.querySelectorAll('[data-preview]'),x=>x.dataset.preview);
+    sequence = Array.from(group.querySelectorAll('[data-preview]')).filter(x=>!x.closest('[hidden]')).map(x=>x.dataset.preview);
     showCase(button.dataset.expand);
   });
   dialog.addEventListener('keydown',e=>{

@@ -26,6 +26,34 @@
 .modes button:hover,#suggest:hover { color: white }
 #send,#stop,#suggest { width: 42px; height: 42px; border-radius: 50%; justify-content: center; flex: none }
 #suggest { width: 34px; color: #b5ada4 }
+#tasteButton {display:flex;align-items:center;justify-content:center;width:34px;height:40px;flex:none;border-radius:30px}
+#tasteButton:is(:hover,.has-memory){color:var(--metal)}
+#tasteButton.has-memory svg{fill:#bc91664a}
+.board-nav #tasteButton{margin-right:12px}
+#tasteDialog{width:min(390px,calc(100% - 32px));padding:20px 24px;border:1px solid var(--rule);border-radius:16px;box-shadow:0 18px 100px #0004}
+#tasteDialog>div,#tasteDialog label{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#tasteDialog h2{font:400 26px/1.3 var(--serif)}
+#tasteDialog label{padding:20px 0;margin:10px 0;border-block:1px solid var(--rule);cursor:pointer}
+#tasteDialog input{accent-color:var(--copper);width:21px;height:21px;cursor:pointer}
+#tasteDialog [role=status]{color:var(--muted);font-size:13px}
+#tasteDialog [data-clear-taste]{min-height:38px;font-size:14px;color:var(--copper)}
+#tasteDialog button:disabled{opacity:.5}
+.material-info{font-size:13px;line-height:1.5;color:var(--muted);margin:7px 0}
+.material-info summary{display:flex;align-items:center;gap:9px;min-height:38px;cursor:pointer;list-style:none}
+.material-info summary::-webkit-details-marker{display:none}
+.material-info summary span:last-of-type{border-left:1px solid var(--rule);padding-left:10px}
+.material-info summary:hover{color:var(--copper)}
+.material-info .icon{margin-left:auto;width:15px;height:15px}
+.material-info[open] .icon{transform:rotate(180deg)}
+.material-info dl{margin:0;padding:10px 13px;border-radius:9px;background:#865a3210}
+.material-info dl div{display:grid;grid-template-columns:5em 1fr;gap:9px;margin:4px 0}
+.material-info dd{margin:0;overflow-wrap:anywhere;color:var(--ink)}
+.level-bars{display:flex;align-items:flex-end;gap:2px}
+.level-bars i{width:3px;height:6px;background:#c9c1b6;border-radius:1px}
+.level-bars i:nth-child(2){height:10px}
+.level-bars i:nth-child(3){height:14px}
+.level-bars[data-level="3"] i,.level-bars[data-level="2"] i:nth-child(-n+2),.level-bars[data-level="1"] i:first-child{background:var(--copper)}
+@media(max-width:385px){.composer #tasteButton{width:26px}.composer .composer-bottom{gap:4px}.composer .modes .icon{display:none}}
 #send,#stop { color: var(--night); background: var(--cream) }
 #send .icon { width: 22px; height: 22px; stroke-width: 1.9 }
 #send:not(:disabled),#stop { background: var(--metal) }

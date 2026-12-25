@@ -8,7 +8,8 @@ import {audit} from './scripts/scene-audit.mjs';
 import {catalogWithStudies,searchResources} from './resource-search.mjs';
 import {visiblyChanged} from './public/assets/preview-health.js';
 import {createHandoff} from './handoff.mjs';
-import {collect,collection} from './.agents/skills/motion-atlas/scripts/originals.mjs';
+import {collect,collection,reviewKey} from './.agents/skills/motion-atlas/scripts/originals.mjs';
+import {materialProfile} from './motion-profile.mjs';
 
 const catalog=JSON.parse(await readFile(new URL('./resources.json',import.meta.url),'utf8')).items;
 test('legacy homonyms and the expanded series have accurate, explicit sharing labels',()=>{
@@ -47,6 +48,25 @@ async function fixture(t){
   const ingest=async data=>{await writeFile(file,JSON.stringify(data));return collect(project,file,store)};
   return {root,project,store,ingest};
 }
+test('private review binds to one saved version and exposes only verified labels',async t=>{
+  const {store,ingest}=await fixture(t);
+  await ingest(manifest([entry]));
+  const file=path.join(store,'.reviews.json');
+  const {project,rows}=JSON.parse(await readFile(path.join(store,'atlasfixture.json'),'utf8'));
+  const key=reviewKey(project,rows[0]);
+  const read=async()=> (await collection(store)).items[0];
+  assert.equal(materialProfile(await read()).webgl,null);
+  await writeFile(file,JSON.stringify({[key]:{engine:'Canvas 2D',level:'明显',extra:'private.css'}}));
+  const item=await read(),profile=materialProfile(item);
+  assert.equal(profile.level,'明显');
+  assert.equal(profile.webgl,false);
+  assert.equal(profile.engine,'Canvas 2D');
+  assert.ok(!JSON.stringify(item).includes('private.css'));
+  await ingest(manifest([{...entry,hook:'.other'}]));
+  assert.equal(materialProfile(await read()).level,'待评估');
+  await writeFile(file,'{');
+  assert.equal(materialProfile(await read()).webgl,null);
+});
 test('collection validates ownership, paths and previews, preserves old entries, deduplicates and keeps refs private',async t=>{
   const {project,store,ingest}=await fixture(t);
   const empty=await collection(store);
