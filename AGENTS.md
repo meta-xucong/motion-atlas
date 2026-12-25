@@ -14,6 +14,8 @@
 
 普通的 npm ci 或 npm start 保持可用。没有本地组件时工作台继续展示原创示意。用户可以随时要求补装指定案例或重建本地预览。
 
+独立工作台启动后会自动识别本机 Codex CLI 的新会话模型，启用常驻、预热和流式访谈。安装时无需询问模型 ID，也不要创建或覆盖 `.local-motion/grill-service.json`。保留用户已有设置。查看本机 `/api/status` 的 `codex.grill` 核实模型与预热状态。预热只创建空会话，无需为了检测而发送问题。若无法启用，按 README 说明报告兼容模式或 CLI 问题。
+
 ## 修改项目
 
 更新 resources.json、resource-search.mjs、design-tools.mjs 或 design-engine.mjs 后运行 npm run sync:skill。运行 npm test。设计工具目录用于选型，按目标项目需要检查和配置依赖。公共仓库中的预览须保持原创实现，第三方许可见 NOTICE.md。

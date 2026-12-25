@@ -443,6 +443,7 @@ server.on('close',closeGrill);
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   server.listen(port, '127.0.0.1', async () => {
     if(board)await board.ready(server);
+    else warmGrill();
     console.log('Motion Atlas: http://127.0.0.1:' + server.address().port);
   });
 }

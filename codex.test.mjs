@@ -10,6 +10,18 @@ const fixture=path.join(dir,'fake-cli.cjs');
 const gate=path.join(dir,'wait-for-client');
 await writeFile(fixture,[
   'if(process.argv.includes("app-server")){',
+  '  if(process.env.ATLAS_FIXTURE_PROVIDER){',
+  '    require("node:readline").createInterface({input:process.stdin}).on("line",line=>{',
+  '      const {id,method}=JSON.parse(line);',
+  '      if(method==="initialize")console.log(JSON.stringify({id,result:{}}));',
+  '      if(method==="config/read"){',
+  '        const features={apps:false,plugins:false,hooks:false,shell_tool:false,multi_agent:false};',
+  '        const config={features,model:"same-model",model_provider:process.env.ATLAS_FIXTURE_PROVIDER,web_search:"disabled"};',
+  '        console.log(JSON.stringify({id,result:{config}}));',
+  '      }',
+  '      if(method==="thread/start")console.log(JSON.stringify({id,error:{message:"unexpected argument"}}));',
+  '    });return;',
+  '  }',
   '  process.stdin.once("data",data=>console.log(JSON.stringify({id:JSON.parse(data).id,error:{message:"unexpected argument"}})));',
   '  return;',
   '}',
@@ -67,7 +79,60 @@ test('an unsupported resident handshake falls back to exec with the same model i
     progress:info=>steps.push(info.attempt)});
   assert.equal(result.question,'同模型？');
   assert.deepEqual(steps,[1]);
-  assert.deepEqual(resident.diagnostics().grill,{transport:'resident',running:false,last:'exec'});
+  const status=resident.diagnostics().grill;
+  assert.equal(status.transport,'resident');
+  assert.equal(status.running,false);
+  assert.equal(status.last,'exec');
+  assert.equal(status.source,'override');
+  assert.equal(status.model,null);
+});
+
+test('an unconfigured install automatically prewarms and a legacy CLI can still answer',async t=>{
+  const {MOTION_GRILL_MODEL:oldModel,MOTION_GRILL_TRANSPORT:oldTransport}=process.env;
+  delete process.env.MOTION_GRILL_MODEL;
+  delete process.env.MOTION_GRILL_TRANSPORT;
+  let automatic;
+  try{automatic=await import('./codex.mjs?auto-test')}
+  finally{
+    if(oldModel!==undefined)process.env.MOTION_GRILL_MODEL=oldModel;
+    if(oldTransport!==undefined)process.env.MOTION_GRILL_TRANSPORT=oldTransport;
+  }
+  t.after(automatic.closeGrill);
+  const state=()=>automatic.diagnostics().grill;
+  assert.equal(state().source,'auto');
+  assert.equal(state().prewarm.state,'idle');
+  automatic.warmGrill();
+  assert.equal(state().prewarm.state,'starting');
+  const result=await automatic.askGrill({transcript:[{role:'user',content:'fixture-grill-legacy'}]});
+  assert.equal(result.question,'旧版问题？');
+  assert.equal(state().last,'exec');
+  assert.equal(state().running,false);
+});
+
+test('exec fallback keeps an auto-detected model and never reroutes a known custom provider',async t=>{
+  const env={...process.env};
+  try{
+    delete process.env.MOTION_GRILL_MODEL;
+    delete process.env.MOTION_GRILL_TRANSPORT;
+    for(const provider of ['openai','custom']){
+      process.env.ATLAS_FIXTURE_PROVIDER=provider;
+      const automatic=await import('./codex.mjs?fallback-'+provider);
+      t.after(automatic.closeGrill);
+      const run=automatic.askGrill({transcript:[{role:'user',content:'fixture-grill-fallback'}]});
+      if(provider==='openai'){
+        assert.equal((await run).question,'同模型？');
+        assert.equal(automatic.diagnostics().grill.last,'exec');
+      }else{
+        await assert.rejects(run,{code:'config',attempts:1});
+        assert.equal(automatic.diagnostics().grill.last,'resident');
+      }
+    }
+  }finally{
+    for(const key of ['MOTION_GRILL_MODEL','MOTION_GRILL_TRANSPORT','ATLAS_FIXTURE_PROVIDER']){
+      if(env[key]===undefined)delete process.env[key];
+      else process.env[key]=env[key];
+    }
+  }
 });
 
 test('Grill waits for a split terminal event, then answers before the CLI exits',async()=>{
