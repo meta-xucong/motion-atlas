@@ -30,14 +30,41 @@
 #tasteButton:is(:hover,.has-memory){color:var(--metal)}
 #tasteButton.has-memory svg{fill:#bc91664a}
 .board-nav #tasteButton{margin-right:12px}
-#tasteDialog{width:min(390px,calc(100% - 32px));padding:20px 24px;border:1px solid var(--rule);border-radius:16px;box-shadow:0 18px 100px #0004}
-#tasteDialog>div,#tasteDialog label{display:flex;align-items:center;justify-content:space-between;gap:14px}
-#tasteDialog h2{font:400 26px/1.3 var(--serif)}
-#tasteDialog label{padding:20px 0;margin:10px 0;border-block:1px solid var(--rule);cursor:pointer}
-#tasteDialog input{accent-color:var(--copper);width:21px;height:21px;cursor:pointer}
-#tasteDialog [role=status]{color:var(--muted);font-size:13px}
+#tasteDialog{width:min(436px,calc(100% - 28px));max-height:calc(100dvh - 40px);padding:20px clamp(16px,5vw,28px) 16px;border:1px solid var(--rule);border-radius:18px;box-shadow:0 18px 100px #0005;overflow:auto;overscroll-behavior:contain}
+#tasteDialog::backdrop{background:#0e0c0a90;backdrop-filter:blur(6px)}
+#tasteDialog :is(header,label,.taste-summary,.taste-row){display:flex;align-items:center;justify-content:space-between;gap:14px}
+#tasteDialog header{padding-bottom:15px;border-bottom:1px solid var(--rule)}
+#tasteDialog h2{font:400 28px/1.3 var(--serif)}
+#tasteDialog .round{width:38px;height:38px;border-color:var(--rule)}
+#tasteDialog label{padding:15px 0;cursor:pointer}
+#tasteDialog input{appearance:none;border-radius:24px;cursor:pointer;width:42px;height:24px;padding:3px;background:#938e86;border:none}
+#tasteDialog input:checked{background:var(--copper)}
+#tasteDialog input::before{content:'';display:block;background:#fffdf9;border-radius:50%;width:18px;height:18px;transition:transform .2s}
+#tasteDialog input:checked::before{transform:translateX(18px)}
+#tasteDialog fieldset{border:0;padding:0;margin:0;min-width:0}
+#tasteDialog legend{padding:0;margin:0 0 9px}
+#tasteDialog select{min-height:38px;border:1px solid var(--rule);background:transparent;cursor:pointer;border-radius:8px;padding:0 9px;font-size:14px}
+#tasteDialog .taste-levels{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#865a3210;padding:4px;border-radius:12px}
+.taste-levels button{min-height:40px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px;border-radius:9px;color:var(--muted)}
+.taste-levels button:hover{background:#fff7}
+.taste-levels button[aria-pressed=true]{background:var(--ink);color:var(--cream);--copper:#f3c392}
+.taste-patterns{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.taste-patterns span{padding:3px 9px;background:#865a3210;border-radius:6px;color:var(--copper);font-size:13px}
+:where(.taste-levels [aria-pressed=true]) .level-bars i{background-color:#665b50}
+#tasteDialog .taste-summary{border-top:1px solid var(--rule);padding-top:10px}
+#tasteDialog [role=status],.taste-row small{color:var(--muted);font-size:13px}
 #tasteDialog [data-clear-taste]{min-height:38px;font-size:14px;color:var(--copper)}
-#tasteDialog button:disabled{opacity:.5}
+#tasteDialog :is(button:disabled,fieldset:disabled,input:disabled){opacity:.55;cursor:default}
+.taste-history{max-height:min(32dvh,255px);overflow:auto;overscroll-behavior:contain}
+.taste-row{border-top:1px solid #22100815}
+.taste-row [data-forget]{flex:none;color:var(--muted);width:38px;height:38px;display:grid;place-items:center}
+.taste-row [data-forget] .icon{width:17px;height:17px}
+.taste-row button:first-child{text-align:left;flex:1;min-width:0;padding:11px 0}
+.taste-row :is(b,small){display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.taste-row b{font-weight:500}
+.taste-row button:is(:hover,:focus-visible){color:var(--copper);text-decoration:underline}
+@media(max-width:355px){.taste-levels button{font-size:13px;gap:4px}.taste-levels .level-bars{gap:1px}}
+@media(prefers-reduced-motion:reduce){#tasteDialog input::before{transition:none}}
 .material-info{font-size:13px;line-height:1.5;color:var(--muted);margin:7px 0}
 .material-info summary{display:flex;align-items:center;gap:9px;min-height:38px;cursor:pointer;list-style:none}
 .material-info summary::-webkit-details-marker{display:none}

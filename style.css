@@ -130,6 +130,23 @@ h1 span:last-child { color: var(--metal); transition: color .95s }
 .switch { gap: 26px; font-size: 15px }
 .switch button { color: var(--muted); padding-block: 10px; border-bottom: 1px solid transparent; transition: .25s }
 .switch button[aria-pressed=true] { border-color: currentColor; color: var(--ink) }
+#byMaterialList h3 {font-weight:400;font-size:16px;color:var(--muted);margin:22px 0 15px}
+#byMaterialList h3:first-child {margin-top:0}
+#levelList button::before {content:"";width:17px;height:16px;flex:none;background:
+  linear-gradient(var(--copper) 0 0) left bottom/4px 6px,
+  linear-gradient(var(--mid,var(--rule)) 0 0) center bottom/4px 11px,
+  linear-gradient(var(--top,var(--rule)) 0 0) right bottom/4px 16px;background-repeat:no-repeat}
+#levelList button:is([data-bars="2"],[data-bars="3"]){--mid:var(--copper)}
+#levelList button[data-bars="3"]{--top:var(--copper)}
+#levelList button[data-bars="4"]::before{display:none}
+@media(max-width:460px){#explore .sectionhead{flex-wrap:wrap;align-items:baseline}#explore .switch{gap:15px}}
+@media(max-width:410px){#explore .switch{width:100%;justify-content:space-between}}
+@media(max-width:700px){
+  #levelList{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:12px}
+  #levelList button{display:grid;grid-template-columns:auto 1fr;column-gap:7px;row-gap:5px;text-align:left}
+  #levelList .icon{display:none}
+  #levelList small{grid-column:2;margin:0}
+}
 .index-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); column-gap: clamp(35px,4.7vw,92px) }
 .index-grid button { padding: 22px 0; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--rule); font-size: clamp(18px,1.58vw,30px); line-height: 1.3; transition: color .35s,padding .5s var(--ease) }
 .index-grid button:hover { color: var(--copper); padding-left: 7px }

@@ -15,7 +15,7 @@ import {annotatedMaterial} from './motion-profile.mjs';
 import {motionPool,completeMotion,examplesForPlan,planPool} from './matching.mjs';
 import { localInterview } from './interview.mjs';
 import {collection} from './.agents/skills/motion-atlas/scripts/originals.mjs';
-import { catalogWithStudies, matchReason, searchResources, userSearchText, referenceIntent, referenceLookup, referenceLabels } from './resource-search.mjs';
+import { catalogWithStudies, matchReason, searchResources, userSearchText, referenceIntent, referenceLookup, referenceLabels, materialSummary } from './resource-search.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 // Optional previews are private to this running instance. Public clones have no local assets.
@@ -241,6 +241,7 @@ export const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/design-tools')return json(res,200,{tools,groups});
   if (req.method === 'GET' && url.pathname === '/api/status') {
     return json(res, 200, { codexAvailable: configured, codex:diagnostics(), count: catalog.length,
+      audit:{public:materialSummary(baseItems),personal:materialSummary(catalog.filter(x=>x.original))},
       liveCount:catalog.filter(x=>x.preview||x.study).length, designCount:tools.length,counts:counts(),ownIssues, updatedAt:resourceIndex.updatedAt });
   }
   if (req.method === 'POST' && url.pathname === '/api/interview') {

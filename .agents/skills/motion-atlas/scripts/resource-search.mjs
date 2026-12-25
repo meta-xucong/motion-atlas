@@ -116,6 +116,23 @@ const concepts=[
   [/通知|消息提示|保存提示|toast/i,/toast|notification|sonner|通知/i,'通知反馈'],
 ];
 const energetic=/炫酷|酷炫|科幻|震撼|华丽|冲击力|炸裂|动静大|炫丽|赛博|强烈|未来感|科技感|霓虹/;
+export const amplitudeLevels=['轻微','明显','突出'];
+// Count the same eligible effects that a facet click will return. Documents and
+// independent references have their own totals, never an inferred motion grade.
+export function materialSummary(items){
+  const report={total:items.length,motion:0,references:0,guides:0,levels:{},engines:{},unknownWebgl:[],ungraded:[]};
+  for(const item of items){
+    if(item.guide){report.guides++;continue}
+    const meta=materialProfile(item);
+    if(meta.webgl==null)report.unknownWebgl.push(item.id);
+    if(item.referenceKind){report.references++;continue}
+    report.motion++;
+    if(!amplitudeLevels.includes(meta.level))report.ungraded.push(item.id);
+    report.levels[meta.level]=(report.levels[meta.level]||0)+1;
+    report.engines[meta.engine]=(report.engines[meta.engine]||0)+1;
+  }
+  return report;
+}
 const calm=/优雅|极简|简约|安静|简洁|克制|柔和|低调|舒缓|轻量|细腻|平静/;
 const intense=/hyperspeed|vortex|liquid ether|particle|lightning|pixel blast|galaxy|light tunnel|plasma|laser flow|prism|glitch/i;
 const subtle=/silk|soft aurora|floating lines|gradient|blur text|shimmer|in view|waves|fade|progress|subtle|gentle|smooth|柔和|渐变|淡入/i;
@@ -129,18 +146,46 @@ const negative=new RegExp(deny+'([^，。；,;!！\\n]+?)(?=，|。|；|,|;|!|�
 // Distribute a shared negation before extracting technical conditions. Keep
 // the subject in “不要 WebGL 和粒子的极光背景” outside the exclusion.
 const joinNegative=/以及|和|与|及|或(?:者)?|、|\band\b|\bor\b/i;
+const startsNegative=new RegExp('^'+deny,'i');
 function exclusions(input){
   return input.replace(/除了?\s*([^，。；,;]{1,36}?)(?:之外|以外)/g,'，排除$1，')
     .replace(/([^，。；,;]{1,36}?)(?:都不要|不要了|除外|不考虑)(?=，|,|。|$)/g,'，排除$1，')
     .replace(negative,(whole,list)=>{
       const [head,...tail]=list.split('的');
       if(!joinNegative.test(head))return whole;
-      return whole.slice(0,-list.length)+head.split(joinNegative).join('，排除 ')+(tail.length?'的'+tail.join('的'):'');
+      const terms=head.split(joinNegative).map((term,i)=>i&&!startsNegative.test(term.trim())?'排除 '+term:term);
+      return whole.slice(0,-list.length)+terms.join('，')+(tail.length?'的'+tail.join('的'):'');
     });
 }
 function technical(input){
+  input=input.normalize('NFKC').replace(/有没有/g,' ').replace(/\bweb[\s_-]*(gl|gpu)(?:\s*[12](?:\.0)?)?/ig,(_,api)=>'Web'+api.toUpperCase())
+    .replace(/((?:WebGL|WebGPU)(?:\s*(?:和|或|及|与|、|\/|and|or)\s*(?:WebGL|WebGPU))?)(?:\s*环境)?\s*(?:已被|被|已|也|都|均)?(?:禁用|禁止使用|不可用|不能用|不能使用|不允许使用|不可使用|不支持|用不了|不能开启|关闭|不可依赖|不启用|不使用|不允许|(?:不要了?|不用|不需要|不考虑)(?=\s*(?:[,。;!?、]|$))|(?:is )?(?:disabled|unavailable|not (?:allowed|supported))\b)/ig,
+      (_,apis)=>'，禁用 '+apis.replace(/\s*\/\s*/g,' 和 ')+'，')
+    .replace(/(WebGL|WebGPU|Canvas)\s*\/\s*(?=WebGL|WebGPU|Canvas)/ig,'$1 和 ')
+    .replace(/(?:不依赖于?|不引入|不爱|排除掉|关闭|不开启|不启用|不涉及|不能依赖|无法(?:使用|用|启用|开启|支持)|无需开启|不需要开启|不支持开启|不允许开启|拒绝使用|别开|[无非]|avoid\b|(?:do not|don't)\s+(?:use|enable)\b)\s*(?=(?:任何\s*)?(?:WebGL|WebGPU|\bGPU\b|Canvas|SVG))/ig,'禁用 ')
+    .replace(/(WebGL|WebGPU)\s*(?:运行)?环境/ig,'$1');
   input=exclusions(input).replace(/\s+/g,' ');
   const tech={},take=(re,flag)=>{input=input.replace(re,()=>{tech[flag]=true;return ' '})};
+  // Consume graphics exclusions first. “不依赖 WebGL” is not a zero-package request.
+  const graphicsBan=new RegExp(deny+'(?:开启|启用|使用|依赖|支持|需要|用|到|于|掉|3D|硬件|额外|[ ])*(WebGL|WebGPU|GPU\\b)(?:\\s*(?:加速|环境|的))*','ig');
+  input=input.replace(graphicsBan,(_,api)=>{
+    if(api.toLowerCase()!=='webgpu')tech.noWebgl=true;
+    if(api.toLowerCase()!=='webgl')tech.noWebgpu=true;
+    return ' ';
+  });
+  take(/(?:WebGL|绘制方式|渲染方式)\s*待核实/ig,'unknownWebgl');
+  input=input.replace(/绘制方式\s*[:：]?\s*(Canvas 2D|CSS|DOM|SVG|WebGL|WebGPU)/gi,(_,name)=>{
+    tech.engine=name.toLowerCase();return ' ';
+  });
+  input=input.replace(/(幅度|强度)(?:很|偏|比较)?([大小])/g,(_,word,size)=>word+(size==='大'?'突出':'轻微'))
+    .replace(/(轻微|明显|突出)\s*(?:或(?:者)?|和|、)\s*(?=轻微|明显|突出)/g,'$1，幅度');
+  const levelRule=/(不要|不用|不看|排除|避免|禁用|去掉|剔除|别用|不想要)?\s*(?:至少\s*)?(?:(?:动效|动作|动画)?(?:幅度|强度|等级)\s*(?:为|是|:)?\s*(?:至少\s*)?|(?:动效|动画|特效)\s*(?:要|为|是|比较|很)?\s*|(?=(?:轻微|明显|突出|待评估)(?:的?(?:动效|特效|动画|背景|卡片|按钮|文字)|的?(?:[，,。！\s]|$))))(轻微(?!反馈)|明显|突出|待评估)(?:一点|一些|点|些)?(?:的(?=动效|特效|动画|背景|卡片|按钮|文字|$))?/g;
+  input=input.replace(levelRule,(match,excluded,level)=>{
+    const field=excluded?'omitLevels':'levels';
+    const values=match.includes('至少')&&level!=='待评估'?amplitudeLevels.slice(amplitudeLevels.indexOf(level)):[level];
+    tech[field]=uniq([...(tech[field]||[]),...values]);
+    return ' ';
+  });
   take(/(?:不要|不需要|不希望|不想要?|不允许|不打算|不再|不愿意|不|别|无需|避免|禁止|不能)(?:再|额外)?(?:安装|装|添加|引入|增加|加|新增|使用|用|依赖)?(?:任何|第三方的?|新的?|额外的?|运行时?|外部|其他)*(?:库|依赖|包)|零依赖|无依赖|纯原生|(?:no|without) (?:new |additional )?dependencies|dependency[- ]free/ig,'noDeps');
   take(/(?:纯|仅用|只(?:能|想|允许|使用|要|看)?用?|限用|只使用|只允许使用|only)\s*css(?:3)?(?:实现|制作|动画)?|css[- ]only/ig,'cssOnly');
   take(/(?:适配|兼容|支持|适合|优先|用于|在)?(?:移动端|手机端?|触屏|触控|触摸屏|移动设备|mobile|touchscreen)(?:优先|友好|适配|兼容|可用|上)?/ig,'mobile');
@@ -159,6 +204,8 @@ function technical(input){
   return {clean:input,tech};
 }
 function compatible(meta,t){
+  if(t.unknownWebgl&&meta.webgl!==null||t.engine&&meta.engine.toLowerCase()!==t.engine)return false;
+  if(t.levels&&!t.levels.includes(meta.level)||t.omitLevels?.includes(meta.level))return false;
   if(t.webgl&&meta.webgl!==true||t.noWebgl&&meta.webgl!==false)return false;
   if(t.webgpu&&meta.engine!=='WebGPU'||t.noWebgpu&&['WebGPU','待核实','不适用'].includes(meta.engine))return false;
   if(t.canvas&&meta.engine!=='Canvas 2D'||t.svg&&meta.engine!=='SVG')return false;
@@ -259,8 +306,20 @@ export function referenceLookup(items,query=''){
 }
 function preferenceScore(item,profile,prefs){
   if(!prefs?.size)return 0;
-  return Math.min(8,(prefs.get('id:'+item.id)||0)*2+(prefs.get('source:'+item.sourceId)||0)*.4+
-    (prefs.get('study:'+item.study)||0)+(prefs.get('level:'+profile.level)||0)*.45);
+  const topic='type:'+item.types[0],total=prefs.get(topic)||0;
+  const affinity=(prefs.get(topic+':'+profile.level)||0)/Math.max(1,total);
+  const learned=Math.min(1,total/3)*Math.max(0,affinity-.35)*12;
+  const familiar=Math.min(5,(prefs.get('id:'+item.id)||0)*2+
+    Math.min(1,(prefs.get('source:'+item.sourceId)||0)*.15)+Math.min(2,prefs.get('study:'+item.study)||0));
+  return Math.min(10,learned+familiar);
+}
+export function preferredLevel(type,prefs){
+  if(!prefs?.size)return;
+  const manual=amplitudeLevels.find(level=>prefs.has('preferred:'+level));
+  if(manual)return manual;
+  const topic='type:'+type,weight=prefs.get(topic)||0;
+  // One accidental pick should never flip the preferred strength of an entire category.
+  if(weight>=2.5)return amplitudeLevels.find(level=>(prefs.get(topic+':'+level)||0)/weight>=.67);
 }
 const objectWord=/卡片|卡组|标题|文字|按钮|背景|图表|导航|轮播|图标|输入框|表单|菜单|侧栏|边框|弹窗|cards?|buttons?|background|heading|\btext\b|chart|icon|navbar/i;
 const gesture=/悬停|滑过|划过|移入|移出|点击时|指针|鼠标|轻触|按下时|滚动时|hover|on click/i;
@@ -340,7 +399,7 @@ export function searchResources(items,query='',limit=Infinity,{includeGuides=fal
   if(!directory&&/^(?:所有|任何|全部)?(?:动效|动画|特效|案例|动态效果|效果|motion|animations?)$/i.test(f.negative.trim()))return [];
   // "推荐某某动效" is not evidence that every animated item is relevant.
   if(!directory&&!within&&!exactId&&!namedOnly&&!want.length&&!scopes.length&&!contexts.length&&!style&&!f.sources.length){
-    const residue=text.replace(/请|问|想要|我想|帮我|给我|给出|推荐|找一下|找|看看|直接|匹配|素材|全部|更多|例子|案例|好看|优先|最合适|最匹配|设计感|动效|动画|交互|特效|效果|一个|一些|几种|几款|若干|[一二三四五六七八九十两\d]+[个项款种例]|可以|适合|好的|只要|只看|希望|展示|的|用|给|要|酷的|高质量|质量|视觉|明显|支持|实现|为主|优质|效果好|适配|端|或者|和|或|但|且|而且|建议|不要凑数|[，,、。！!\s]/g,'');
+    const residue=text.replace(/请|问|想要|我想|帮我|给我|给出|推荐|找一下|找|看看|直接|匹配|素材|资源|全部|更多|例子|案例|好看|优先|最合适|最匹配|设计感|动效|动画|交互|特效|效果|一个|一些|几种|几款|若干|[一二三四五六七八九十两\d]+[个项款种例]|可以|适合|好的|只要|只看|希望|展示|的|用|给|要|酷的|高质量|质量|视觉|明显|支持|实现|为主|优质|效果好|适配|端|或者|和|或|但|且|而且|建议|不要凑数|[，,、。！!\s]/g,'');
     if(/[\u4e00-\u9fff]{2}/.test(residue)&&!items.some(x=>profile(x).body.includes(residue)))return [];
   }
   // Search each requested feature independently. Keep the global bans and source
@@ -351,9 +410,20 @@ export function searchResources(items,query='',limit=Infinity,{includeGuides=fal
       const {sources,excludedSources,excludedTypes,negative,requireAI,tech}=f;
       const scope={sources,excludedSources,excludedTypes,negative,requireAI,tech};
       const theme=text.match(calm)?.[0]||text.match(energetic)?.[0]||'';
+      // Recover local strengths after technical() strips them from the feature names.
+      // A separate list of levels applies to all features. Bans always remain global.
+      const strengths=new Map();
+      if(tech.levels?.length>1){
+        const raw=query.replace(/(轻微|明显|突出)\s*(?:或(?:者)?|和|、)\s*(?=轻微|明显|突出)/g,'$1 幅度');
+        for(const part of raw.split(featureBreak)){
+          const {positive,tech:local}=parts(part);
+          if(local.levels&&clauses.includes(positive))strengths.set(positive,local.levels);
+        }
+      }
       const lists=clauses.map(s=>{
         const namedSources=find(sourcePatterns,s);
-        return searchResources(items,theme+' '+s,limit,{within:{...scope,sources:namedSources.length?namedSources:sources},includeGuides,preferences});
+        const scopedTech=strengths.size>1&&strengths.has(s)?{...tech,levels:strengths.get(s)}:tech;
+        return searchResources(items,theme+' '+s,limit,{within:{...scope,tech:scopedTech,sources:namedSources.length?namedSources:sources},includeGuides,preferences});
       });
       const picked=new Set();
       for(let i=0;lists.some(list=>i<list.length)&&picked.size<limit;i++){
@@ -367,7 +437,7 @@ export function searchResources(items,query='',limit=Infinity,{includeGuides=fal
     const p=profile(item);
     const exact=exactId===item||named.includes(item);
     if(exactId&&item!==exactId||namedOnly&&p.compact!==q)continue;
-    if(item.guide&&!guides&&!exact)continue;
+    if(item.guide&&(!guides&&!exact||f.tech.unknownWebgl||f.tech.engine||f.tech.levels||f.tech.omitLevels))continue;
     if(!directory&&!exact&&iconIntent&&(requestedSymbol||iconPack)&&item.study!=='symbol')continue;
     if(iconPack&&!exact&&item.series!==iconPack)continue;
     if(!directory&&!exact&&item.study==='symbol'&&!iconIntent&&!(f.sources.includes('au')&&!scopes.length&&!want.length))continue;
@@ -429,11 +499,12 @@ export function searchResources(items,query='',limit=Infinity,{includeGuides=fal
       if(item.types.includes('drag')||/ken.burns|kanban|reorder|avatar|login|gallery|signup/i.test(p.name))score-=32;
     }
     if(!directory){
-      const visual={突出:12,明显:6,轻微:-3}[meta.level]||0;
+      const preferred=!style&&!f.tech.levels&&preferredLevel(item.types[0],preferences);
+      const visual=preferred?(meta.level===preferred?12:0):({突出:12,明显:6,轻微:-3}[meta.level]||0);
       if(style>=0)score+=({突出:4,清晰:3,需复核:-5,同类示意:-3}[meta.quality]||0);
       score+=style<0?(meta.level==='轻微'?4:meta.level==='突出'?-5:0):visual*(style>0?1.5:1);
       if(f.tech.light&&meta.cost==='低')score+=8;
-      if(!style)score+=preferenceScore(item,meta,preferences);
+      if(!style&&!f.tech.levels)score+=preferenceScore(item,meta,preferences)*(preferred ? .35 : 1);
     }
     if(item.study==='symbol'&&!iconIntent)score-=40;
     if(/通知|toast/i.test(text)){
@@ -531,6 +602,14 @@ export function userSearchText(transcript) {
         cssOnly:['webgl','webgpu','canvas','svg','noCss'],noJs:['webgl','webgpu','canvas'],noCss:['cssOnly']
       };
       const kept=Object.entries(tech).filter(([key])=>old[key]&&!opposites[key]?.some(k=>f.tech[k])).map(([,value])=>value);
+      if(!f.tech.levels){
+        for(const level of old.levels||[])if(!f.tech.omitLevels?.includes(level))kept.push('幅度'+level);
+      }
+      for(const level of old.omitLevels||[])if(!f.tech.levels?.includes(level))kept.push('排除幅度'+level);
+      if(!f.tech.engine&&!f.tech.webgl&&!f.tech.webgpu&&!f.tech.noWebgl&&!f.tech.noWebgpu&&!f.tech.svg&&!f.tech.canvas&&!f.tech.cssOnly){
+        if(old.engine)kept.push('绘制方式 '+old.engine);
+        if(old.unknownWebgl)kept.push('绘制方式待核实');
+      }
       const refine=onlyFilter&&Object.keys(f.tech).length;
       users[i]=[refine?positive:'',users[i]+' '+(refine?'':uniq(sources).join(' ')),...kept,...(bans.length?['排除 '+uniq(bans).join(' ')]:[])].filter(Boolean).join('，');
     }

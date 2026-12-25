@@ -1,4 +1,5 @@
 import {icon,esc} from '/ui-kit.js';
+import {amplitudeLevels} from '/resource-search.mjs';
 import {tools} from '/design-tools.mjs';
 import {disposePreviews,focusPreview,installed,mountPreviews} from './preview.js';
 import {demos,example as toolExample} from './tool-lab.js';
@@ -129,11 +130,11 @@ export function setupHandoff(catalog,getAnswer){
   const mode=()=>manual.checked?'fill':'send';
   try{manual.checked=localStorage.getItem(preference)!=='send'}catch{}
   const hidePeek=setupPeek(dialog,list,index);
-  const memory=setupMemory();
+  const memory=setupMemory(index);
   const views=new Map(),zoomed=new Set();
   function recordChoice(id,chosen){
     const item=index.get(id);
-    if(item?.source&&!item.referenceKind&&current?.ticket)memory.save(current.ticket,id,chosen);
+    if(item?.sourceId&&!item.referenceKind&&!item.guide&&current?.ticket)memory.save(current.ticket,id,chosen);
   }
   document.addEventListener('previewstate',event=>{
     const el=event.target,id=el.dataset.preview,mode=event.detail;
@@ -290,7 +291,13 @@ export function setupHandoff(catalog,getAnswer){
   };
   form.onclick=e=>{
     if(!e.target.matches('[data-clear],[data-select-all]'))return;
-    for(const box of list.querySelectorAll('input'))box.checked=e.target.hasAttribute('data-select-all');
+    const chooseAll=e.target.hasAttribute('data-select-all');
+    for(const box of list.querySelectorAll('input')){
+      // Selecting a whole page isn't an individual preference. Clearing it
+      // should still undo this receipt's explicit manual picks.
+      if(!chooseAll&&box.checked&&source===current)recordChoice(box.value,false);
+      box.checked=chooseAll;
+    }
     syncList();
   };
   manual.onchange=()=>{
@@ -367,7 +374,7 @@ export function setupHandoff(catalog,getAnswer){
   };
 }
 
-function setupMemory(){
+function setupMemory(index){
   const button=document.createElement('button');
   button.type='button';button.id='tasteButton';button.title='选材偏好';
   button.setAttribute('aria-label','选材偏好');button.setAttribute('aria-haspopup','dialog');
@@ -376,28 +383,74 @@ function setupMemory(){
   anchor.before(button);
   const dialog=document.createElement('dialog');
   dialog.id='tasteDialog';dialog.className='paper';dialog.setAttribute('aria-labelledby','tasteTitle');
-  dialog.innerHTML='<div><h2 id="tasteTitle">选材偏好</h2><button type="button" class="round" aria-label="关闭选材偏好">'+icon('X')+'</button></div>'+
-    '<label>记住我选用的动效<input type="checkbox" disabled></label>'+
-    '<div><span role="status"></span><button type="button" data-clear-taste disabled>清空记录</button></div>';
+  dialog.innerHTML='<header><h2 id="tasteTitle">选材偏好</h2><button type="button" class="round" aria-label="关闭选材偏好">'+icon('X')+'</button></header>'+
+    '<label class="taste-toggle">记住我的选材<input type="checkbox" role="switch" disabled></label>'+
+    '<fieldset disabled><legend>优先推荐</legend><div class="taste-levels">'+['自动',...amplitudeLevels].map((level,i)=>
+      '<button type="button" aria-pressed="false" data-level="'+level+'">'+
+      (i?'<span class="level-bars" data-level="'+i+'" aria-hidden="true"><i></i><i></i><i></i></span>':'')+level+'</button>').join('')+
+    '</div><div class="taste-patterns" hidden></div><label>本机保留<select aria-label="本机保留数量">'+[80,200,500].map(n=>'<option value="'+n+'">最近 '+n+' 项</option>').join('')+'</select></label></fieldset>'+
+    '<div class="taste-summary"><span role="status" aria-live="polite"></span><button type="button" data-clear-taste disabled>清空记录</button></div>'+
+    '<div class="taste-history" hidden></div>';
   document.body.append(dialog);
   const enabled=dialog.querySelector('input'),note=dialog.querySelector('[role=status]'),clear=dialog.querySelector('[data-clear-taste]');
-  let tail=Promise.resolve();
-  function apply(body){
-    tail=tail.then(()=>post('preferences',body)).then(data=>{
-      enabled.checked=data.enabled;
-      enabled.disabled=false;clear.disabled=!data.count;
-      note.textContent=(data.enabled?'本机已记录 ':'已暂停 · 保留 ')+data.count+' 项';
-      button.classList.toggle('has-memory',data.enabled&&data.count>0);
-    }).catch(()=>{note.textContent='偏好暂时不可用';enabled.disabled=clear.disabled=true});
+  const options=dialog.querySelector('fieldset'),limit=dialog.querySelector('select'),history=dialog.querySelector('.taste-history');
+  const patterns=dialog.querySelector('.taste-patterns');
+  let tail=Promise.resolve(),last;
+  function render(data){
+    last=data;
+    enabled.checked=data.enabled;
+    enabled.disabled=data.locked;clear.disabled=!data.count||data.locked;
+    options.disabled=!data.enabled;
+    limit.value=String(data.limit);
+    for(const b of options.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.level===data.level));
+    note.textContent=data.locked?'记忆已停用':(data.enabled?'已记住 ':'已暂停 · 保留 ')+data.count+' 项';
+    button.classList.toggle('has-memory',data.enabled&&(data.count>0||data.level!=='自动'));
+    if(!data.recent)return;
+    patterns.hidden=!data.patterns?.length;
+    patterns.innerHTML=(data.patterns||[]).map(({type,level})=>'<span>'+esc(type)+' · '+esc(level)+'</span>').join('');
+    history.hidden=!data.count;
+    const position=history.scrollTop;
+    history.innerHTML=data.recent.map(({id,count})=>{
+      const item=index.get(id),name=item?.name||id;
+      return '<div class="taste-row"><button type="button" '+(item?'data-expand="'+esc(id)+'"':'disabled')+'>'+
+        '<b>'+esc(name)+'</b><small>'+esc(item?[item.source,item.material?.level].filter(Boolean).join(' · '):'已下架')+
+        (count>1?' · '+count+' 次':'')+'</small></button>'+
+        '<button type="button" data-forget="'+esc(id)+'" aria-label="忘记 '+esc(name)+'" title="忘记此项">'+icon('X')+'</button></div>';
+    }).join('');
+    history.scrollTop=position;
   }
-  button.onclick=()=>{dialog.showModal();apply({action:'status'})};
+  function apply(body){
+    reset();
+    tail=tail.then(async()=>{
+      const result=await post('preferences',body);
+      render(dialog.open&&!result.recent?await post('preferences',{action:'list'}):result);
+    }).catch(()=>{if(last)render(last);note.textContent='偏好更新失败，重新打开后重试'});
+  }
+  button.onclick=()=>{dialog.showModal();apply({action:'list'})};
   dialog.querySelector('.round').onclick=()=>dialog.close();
   enabled.onchange=()=>apply({action:enabled.checked?'on':'off'});
+  options.onclick=e=>{
+    const level=e.target.closest('button[data-level]')?.dataset.level;
+    if(level)apply({action:'level',value:level});
+  };
+  limit.onchange=()=>{
+    const value=Number(limit.value),shrink=value<last.count;
+    if(shrink&&!confirm('只保留最近 '+value+' 项，移除更早的 '+(last.count-value)+' 项？')){
+      limit.value=String(last.limit);return;
+    }
+    apply({action:'limit',value,confirm:shrink});
+  };
+  history.onclick=e=>{
+    const id=e.target.closest('[data-forget]')?.dataset.forget;
+    if(id)apply({action:'forget',id});
+  };
   clear.onclick=()=>{
     if(!clear.dataset.ready){clear.dataset.ready='1';clear.textContent='确认清空';return}
     apply({action:'clear'});reset();
   };
   function reset(){delete clear.dataset.ready;clear.textContent='清空记录'}
   dialog.onclose=reset;
+  apply({action:'status'});
+  window.addEventListener('focus',()=>apply({action:dialog.open?'list':'status'}));
   return {save:(ticket,id,chosen)=>apply({action:chosen?'choose':'undo',ticket,id})};
 }

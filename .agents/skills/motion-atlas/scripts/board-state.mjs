@@ -6,8 +6,8 @@ import {setTimeout as sleep} from 'node:timers/promises';
 
 export const stages={interview:'梳理需求',confirm:'待确认',selecting:'筛选中',suggested:'已推荐',skipped:'沿用已有设计',review:'检索回看',selected:'已选用',applied:'已应用',verified:'已验收'};
 export const threadId=()=>process.env.CODEX_THREAD_ID||process.env.MOTION_CODEX_THREAD_ID;
-// A host without material metadata cannot represent the upgraded handoff.
-export const boardVersion=2;
+// Don't reuse a host that predates the current selection and preference APIs.
+export const boardVersion=3;
 export function directory(review=false){
   const id=threadId();
   if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id||''))return null;
