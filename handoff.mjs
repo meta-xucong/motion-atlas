@@ -7,7 +7,7 @@ import {openDraft} from './codex-draft.mjs';
 import {tools} from './design-tools.mjs';
 import {referenceLabels} from './resource-search.mjs';
 import {installedKind} from './.agents/skills/motion-atlas/scripts/preview-index.mjs';
-import {preferences} from './.agents/skills/motion-atlas/scripts/preferences.mjs';
+import {preferences,preferenceDetails} from './.agents/skills/motion-atlas/scripts/preferences.mjs';
 import {materialProfile,previewQuality} from './motion-profile.mjs';
 
 const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -236,13 +236,32 @@ export function createHandoff(catalog,{thread=process.env.MOTION_CODEX_THREAD_ID
   }
   const send=data=>deliver(data,'send');
   const prefill=data=>deliver(data,'fill');
-  async function remember({action,id,ticket}){
+  async function remember({action,id,ticket,value,confirm}){
+    if(action==='list')return preferenceDetails(index);
     if(['choose','undo'].includes(action)){
       const record=receipts.get(ticket),item=index.get(id);
-      if(!record||record.until<now()||!record.matches.some(x=>x.id===id)||!item?.source||item.referenceKind)
+      if(!record||record.until<now()||!record.matches.some(x=>x.id===id)||!item?.sourceId||item.referenceKind||item.guide)
         throw problem(409,'仅记录有效结果中的动效。');
+      // A retried click must not count twice. An AI-preselected item has no manual vote to undo.
+      const choices=record.choices??=new Set();
+      const choose=action==='choose';
+      if(choices.has(id)===choose)return preferences();
+      if(choose)choices.add(id);else choices.delete(id);
+      try{
+        const result=await preferences(action,id,{repeat:true});
+        if(!result.enabled)choices.delete(id);
+        return result;
+      }catch(error){
+        if(choose)choices.delete(id);else choices.add(id);
+        throw error;
+      }
     }
-    return preferences(action,id);
+    if(!['status','on','off','clear','forget','level','limit'].includes(action))throw problem(400,'无效偏好设置');
+    const result=await preferences(action,action==='forget'?id:value,{confirm:confirm===true});
+    if(action==='clear'||action==='forget')for(const record of receipts.values()){
+      if(action==='clear')record.choices?.clear();else record.choices?.delete(id);
+    }
+    return result;
   }
   async function route(req,res,url,json){
     if(!['/api/handoff/prepare','/api/handoff/send','/api/handoff/fill','/api/handoff/preferences'].includes(url.pathname))return false;

@@ -12,4 +12,9 @@ coverage/
 .codex/
 .local-motion/
 .workbench.json
+.motion-atlas/
+.reviews.json
+.reviews.json.*.tmp
+choices.json
+choices.json.*.tmp
 

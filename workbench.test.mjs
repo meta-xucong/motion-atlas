@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {createServer} from 'node:http';
 import {createHandoff} from './handoff.mjs';
 import {createBoard} from './workbench-server.mjs';
-import {directory,evolve,saveState,panelFile,trackSearch,readJSON,atomic} from './.agents/skills/motion-atlas/scripts/board-state.mjs';
+import {boardVersion,directory,evolve,saveState,panelFile,trackSearch,readJSON,atomic} from './.agents/skills/motion-atlas/scripts/board-state.mjs';
 
 const catalog=[{id:'a',name:'Panel',source:'Atlas'},{id:'b',name:'Graph',source:'Atlas'},{id:'c',name:'Static',referenceKind:'static'}];
 const index=new Map(catalog.map(x=>[x.id,x]));
@@ -82,7 +82,7 @@ test('private read-only route, revision changes, stale send receipts, Markdown a
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   t.after(()=>server.close());
   const {port}=server.address(),url='http://127.0.0.1:'+port+'/api/board';
-  assert.deepEqual(await (await fetch(url+'/identity')).json(),{instance,version:2});
+  assert.deepEqual(await (await fetch(url+'/identity')).json(),{instance,version:boardVersion});
   const state={...start({pick:['a|卡片|操作反馈'],candidate:['b'],brief:'[隐藏](https://example.org)'}),instance};
   await saveState(dir,state,port);
   const panel=await readFile(panelFile(dir),'utf8');

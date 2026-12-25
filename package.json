@@ -11,6 +11,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
+    "audit:materials": "node .agents/skills/motion-atlas/scripts/search.mjs --audit",
     "build:studio": "node scripts/build-studio-v2.mjs",
     "sync:skill": "node scripts/sync-skill.mjs",
     "install:skill": "node scripts/install-skill.mjs",

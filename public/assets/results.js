@@ -196,7 +196,8 @@ export function setupResults(catalog) {
     const button=e.target.closest('[data-expand]');
     if (!button) return;
     const group=button.closest('.collection,.result-grid');
-    sequence = Array.from(group.querySelectorAll('[data-preview]')).filter(x=>!x.closest('[hidden]')).map(x=>x.dataset.preview);
+    sequence = group?Array.from(group.querySelectorAll('[data-preview]')).filter(x=>!x.closest('[hidden]')).map(x=>x.dataset.preview):
+      Array.from(button.closest('.taste-history')?.querySelectorAll('[data-expand]')||[button],x=>x.dataset.expand);
     showCase(button.dataset.expand);
   });
   dialog.addEventListener('keydown',e=>{

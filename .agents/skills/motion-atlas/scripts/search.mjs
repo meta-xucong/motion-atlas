@@ -2,32 +2,37 @@ import {readFile} from 'node:fs/promises';
 import {collection} from './originals.mjs';
 import {trackSearch} from './board-state.mjs';
 import {workbenchRoot,previewIndex,installedKind} from './preview-index.mjs';
-import {catalogWithStudies,searchResources,referenceLabels} from './resource-search.mjs';
+import {catalogWithStudies,searchResources,referenceLabels,materialSummary} from './resource-search.mjs';
 import {annotatedMaterial} from './motion-profile.mjs';
 import {preferenceWeights} from './preferences.mjs';
 import {requestedCount} from './interview.mjs';
 const args=process.argv.slice(2), opts={};
 for(let i=0;i<args.length;i++){
   if(args[i]==='--help'){
-    console.log('node search.mjs --query "需求" [--source rb,mp] [--type background,text] [--exclude id,id] [--limit 20]');
+    console.log('node search.mjs --query "需求" [--source rb,mp] [--type background,text] [--exclude id,id] [--limit 20]\nnode search.mjs --audit');
     process.exit(0);
   }
+  if(args[i]==='--audit'&&args.length===1){opts.audit=true;continue}
   if(!['--query','--source','--type','--exclude','--limit'].includes(args[i])||!args[i+1]||args[i+1].startsWith('--')){
     console.error('参数无效，使用 --help 查看帮助。');process.exit(1);
   }
   opts[args[i].slice(2)]=args[++i];
 }
-if(!opts.query){console.error('请提供 --query。');process.exit(1)}
+if(!opts.query&&!opts.audit){console.error('请提供 --query。');process.exit(1)}
 const index=JSON.parse(await readFile(new URL('../references/resources.json',import.meta.url),'utf8'));
 const list=s=>new Set((s||'').split(',').filter(Boolean));
 const sources=list(opts.source),types=list(opts.type),excluded=list(opts.exclude);
 const limit=Math.max(1,Math.min(100,Number.parseInt(opts.limit||'20',10)||20));
 const [local,formats]=await Promise.all([collection(),workbenchRoot().then(previewIndex).catch(()=>({}))]);
 if(local.issues.length)console.error('有 '+local.issues.length+' 份本机原创清单未载入。');
-const pool=catalogWithStudies(index.items).concat(local.items).filter(x=>(!sources.size||sources.has(x.sourceId))&&
-  (!types.size||x.types.some(t=>types.has(t)))&&!excluded.has(x.id))
-  .map(item=>({...item,material:annotatedMaterial(item,formats)}));
-const preferences=await preferenceWeights(pool);
+if(opts.audit){
+  console.log(JSON.stringify({public:materialSummary(index.items),personal:materialSummary(local.items)},null,2));
+  process.exit(0);
+}
+const catalog=catalogWithStudies(index.items).concat(local.items).map(item=>({...item,material:annotatedMaterial(item,formats)}));
+const pool=catalog.filter(x=>(!sources.size||sources.has(x.sourceId))&&
+  (!types.size||x.types.some(t=>types.has(t)))&&!excluded.has(x.id));
+const preferences=await preferenceWeights(catalog);
 const results=searchResources(pool,opts.query,requestedCount(opts.query,limit),{preferences}).map(x=>({
   id:x.id,name:x.name,source:x.source,types:x.types,description:x.description,url:x.url,variants:x.variants,access:x.access,examples:x.demos,
   referenceKind:x.referenceKind,

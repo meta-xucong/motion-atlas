@@ -1,6 +1,6 @@
 import { mountLoom } from './loom.js';
 import { icon, esc, sources } from '/ui-kit.js';
-import { types, referenceLabels } from '/resource-search.mjs';
+import { types, referenceLabels, materialSummary, amplitudeLevels } from '/resource-search.mjs';
 import { featured } from './featured.js';
 import { getPreviewMode } from './preview.js';
 
@@ -157,9 +157,10 @@ export function setupHome() {
   addEventListener('scroll', scroll, {passive:true});
   reduced.addEventListener('change',scroll);
   scroll();
-  for (const key of ['byType','bySource']) {
+  const facets=['byType','bySource','byMaterial'];
+  for (const key of facets) {
     $(key).onclick = () => {
-      for (const tab of ['byType','bySource']) {
+      for (const tab of facets) {
         $(tab).setAttribute('aria-pressed', String(tab === key));
         $(tab+'List').hidden = tab !== key;
       }
@@ -189,7 +190,8 @@ export function fillGallery(catalog, preview, label, issues=0) {
   ).join('');
   const references=catalog.filter(x=>x.referenceKind);
   catalog=catalog.filter(x=>!x.referenceKind);
-  $('libraryCount').textContent = catalog.length + ' 条动效资源';
+  const audit=materialSummary(catalog);
+  $('libraryCount').textContent = audit.motion + ' 条动效资源';
   // Match the recordings' landscape format before mounting them, so scrolling
   // them in and out of view never shifts the sections below the gallery.
   $('collection').classList.toggle('recorded',featured.every(id=>['film','reel','adapted','clip'].includes(getPreviewMode(id))));
@@ -199,8 +201,8 @@ export function fillGallery(catalog, preview, label, issues=0) {
     '</strong><small>'+esc(item.source)+'　/　<span data-kind>'+label(item)+'</span></small></span>'+
     '<span class="round">'+icon('ArrowUpRight')+'</span></button></div></article>'
   ).join('');
-  const entry = (name, count, query = name) => count ?
-    '<button type="button" data-query="浏览全部 '+esc(query)+'">'+esc(name)+'<small>'+
+  const entry = (name, count, query = name, bars=0) => count ?
+    '<button type="button" '+(bars?'data-bars="'+bars+'" ':'')+'data-query="浏览全部 '+esc(query)+'">'+esc(name)+'<small>'+
     count+'</small>'+icon('ArrowUpRight')+'</button>' : '';
   $('referenceList').innerHTML=Object.entries(referenceLabels).map(([kind,name])=>
     entry(name,references.filter(x=>x.referenceKind===kind).length)
@@ -211,5 +213,11 @@ export function fillGallery(catalog, preview, label, issues=0) {
   ).join('');
   $('bySourceList').innerHTML = [...sources,['own','我的原创']].map(([id,name]) =>
     entry(name, catalog.filter(x=>x.sourceId === id).length)
+  ).join('');
+  $('levelList').innerHTML=[...amplitudeLevels,'待评估'].map((level,i)=>
+    entry(level,audit.levels[level],'幅度'+level,i+1)
+  ).join('');
+  $('engineList').innerHTML=['CSS','DOM','SVG','Canvas 2D','WebGL','WebGPU','待核实'].map(engine=>
+    entry(engine,audit.engines[engine],'绘制方式'+(engine==='待核实'?'':' ')+engine)
   ).join('');
 }

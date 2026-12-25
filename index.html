@@ -91,10 +91,17 @@
             <div role="group" aria-label="浏览方式" class="switch">
               <button type="button" id="byType" aria-pressed="true">按类型</button>
               <button type="button" id="bySource" aria-pressed="false">按来源</button>
+              <button type="button" id="byMaterial" aria-pressed="false">按特征</button>
             </div>
           </div>
           <div class="index-grid" id="byTypeList"></div>
           <div class="index-grid" id="bySourceList" hidden></div>
+          <section id="byMaterialList" hidden aria-label="动效特征">
+            <h3 class="reference-heading">动效幅度</h3>
+            <div class="index-grid" id="levelList"></div>
+            <h3 class="reference-heading">绘制方式</h3>
+            <div class="index-grid" id="engineList"></div>
+          </section>
           <section id="referenceDirectory" hidden aria-label="单独查阅">
             <p class="reference-heading">单独查阅 <small>以下案例不参与动效推荐</small></p>
             <div class="index-grid" id="referenceList"></div>

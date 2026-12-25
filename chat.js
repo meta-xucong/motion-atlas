@@ -243,6 +243,7 @@ function returnToMenu() {
   const section=button?.closest('section[id]')||$('top');
   if(button?.closest('#bySourceList'))$('bySource').click();
   if(button?.closest('#byTypeList'))$('byType').click();
+  if(button?.closest('#byMaterialList'))$('byMaterial').click();
   history.replaceState(null,'','#'+section.id);
   syncView();
   if(button){
