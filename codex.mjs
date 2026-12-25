@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {appendFile,readFile,stat,writeFile} from 'node:fs/promises';
 import {dialogue,validateGrill} from './grill.mjs';
-import {createGrillService} from './grill-service.mjs';
+import {createGrillService,grillOptions} from './grill-service.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -56,6 +56,7 @@ const logFile=path.join(root,'codex-diagnostics.log');
 let latest=null, writeQueue=Promise.resolve();
 export const diagnostics=()=>({configured,timeoutMs,last:latest,
   grill:{transport:grillService?'resident':'exec',running:grillService?.active()||false,last:grillTransport,
+    ...(grillService?grillService.selection():{}),
     ...(prewarmEnabled?{prewarm:grillService.status()}:{})}});
 function record(info){
   latest={at:new Date().toISOString(),...info};
@@ -86,8 +87,9 @@ function execute(prompt,schema,signal,limit,validateTurn){
   if(signal?.aborted)return Promise.reject(problem('cancelled'));
   if(!configured)return Promise.reject(problem('missing'));
   return new Promise((resolve,reject)=>{
+    const pinned=schema==='grill-schema.json'&&grillService?.execModel();
     const args=[...prefix,'exec','--no-subagents','--ignore-user-config','--disable','apps','--disable','plugins',
-      ...(schema==='grill-schema.json'&&grillService?['--model',grillModel]:[]),
+      ...(pinned?['--model',pinned]:[]),
       ...(schema==='grill-schema.json'?['-c','model_reasoning_effort="low"']:[]),
       '--ephemeral','--skip-git-repo-check','--sandbox','read-only','--json','--output-schema',path.join(root,schema),'-'];
     const child=spawn(command,args,{cwd:os.tmpdir(),windowsHide:true,stdio:['pipe','pipe','pipe']});
@@ -248,16 +250,17 @@ export function validateDesign(result,pool,{direct=false}={}){
 }
 const grillRules=(await readFile(new URL('./.agents/skills/grill-me/SKILL.md',import.meta.url),'utf8'))
   .split('## 访谈规则')[1].split('## 在 Codex 中使用')[0].trim();
-// Opt in locally only after checking the model used by the existing exec path.
+// Missing local config is the normal installation. Malformed settings must
+// not silently turn prewarming on for someone who opted out.
 const localGrill=process.env.NODE_TEST_CONTEXT?{}:
-  await readFile(path.join(root,'.local-motion','grill-service.json'),'utf8').then(JSON.parse).catch(()=>({}));
-const grillModel=process.env.MOTION_GRILL_MODEL||localGrill?.model;
-const useServer=(process.env.MOTION_GRILL_TRANSPORT||localGrill?.transport)==='resident';
-const grillService=configured&&useServer&&typeof grillModel==='string'&&/^[a-z0-9][a-z0-9._-]{0,80}$/i.test(grillModel)?
-  createGrillService({cli:cliCommand,model:grillModel,problem,classify,
+  await readFile(path.join(root,'.local-motion','grill-service.json'),'utf8')
+    .then(s=>JSON.parse(s.replace(/^\uFEFF/,''))).catch(e=>e.code==='ENOENT'?{}:{transport:'exec'});
+const grillSettings=grillOptions(localGrill);
+const grillService=configured&&grillSettings?
+  createGrillService({cli:cliCommand,model:grillSettings.model,problem,classify,
     schema:JSON.parse(await readFile(path.join(root,'grill-schema.json'),'utf8'))}):null;
 let grillTransport=null,retryAfter=0;
-const prewarmEnabled=grillService&&localGrill?.prewarm===true;
+const prewarmEnabled=grillService&&grillSettings.prewarm;
 export function warmGrill(){
   if(prewarmEnabled&&Date.now()>=retryAfter)grillService.warm();
 }
@@ -275,16 +278,18 @@ export function askGrill({transcript,finish,signal,progress,draft}){
   const validate=value=>validateGrill(value,{finish});
   return withRetry(async attempt=>{
     const started=Date.now();
-    if(grillService&&attempt===1&&started>=retryAfter){
+    if(grillService&&(attempt===1||!grillService.canExec())&&started>=retryAfter){
       grillTransport='resident';
       try{
         return validate(await grillService.run(prompt,signal,timeoutMs,{draft,finish}));
       }catch(error){
         // Never resubmit an accepted turn outside the existing retry policy.
-        if(!error.beforeTurn||signal?.aborted||['auth','quota','cancelled'].includes(error.code)||Date.now()-started>=timeoutMs)throw error;
+        if(!error.beforeTurn||!grillService.canExec()||signal?.aborted||
+           ['auth','quota','cancelled'].includes(error.code)||Date.now()-started>=timeoutMs)throw error;
         retryAfter=Date.now()+60000;
       }
     }
+    if(grillService&&!grillService.canExec())throw problem('config');
     grillTransport='exec';
     return execute(prompt,'grill-schema.json',signal,Math.max(1,timeoutMs-(Date.now()-started)),validate);
   },{signal,progress});

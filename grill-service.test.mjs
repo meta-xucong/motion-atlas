@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {PassThrough} from 'node:stream';
 import {setTimeout as wait} from 'node:timers/promises';
-import {createGrillService} from './grill-service.mjs';
+import {createGrillService,grillOptions} from './grill-service.mjs';
 import {classify,problem} from './codex.mjs';
 
 const model='test-model',schema={type:'object',properties:{question:{type:'string'}}};
@@ -13,7 +13,7 @@ const ready={model,modelProvider:'openai',reasoningEffort:'low',serviceTier:'def
   approvalPolicy:'never',sandbox:{type:'readOnly',networkAccess:false}};
 
 // Exercise protocol failures locally without spawning a CLI or reading credentials.
-function fixture(t,{change={},reply='ok',startupMs,idleMs,warmMs}={}){
+function fixture(t,{change={},reply='ok',startupMs,idleMs,warmMs,auto=false,effective={}}={}){
   const processes=[],calls=[];
   let seq=0;
   function launch(bin,args,opts){
@@ -32,7 +32,7 @@ function fixture(t,{change={},reply='ok',startupMs,idleMs,warmMs}={}){
       queueMicrotask(()=>{
         const ack=result=>emit({id,result});
         if(method==='initialize'&&reply!=='hang')ack({});
-        if(method==='config/read')ack({config});
+        if(method==='config/read')ack({config:{...config,...effective}});
         if(method==='model/list')ack({data:[]});
         if(method==='thread/start')ack({...ready,thread:{id:'thread-'+(++seq),ephemeral:true},...change});
         if(method!=='turn/start')return;
@@ -56,7 +56,7 @@ function fixture(t,{change={},reply='ok',startupMs,idleMs,warmMs}={}){
     });
     return child;
   }
-  const service=createGrillService({cli:['fake'],model,schema,launch,problem,classify,startupMs,idleMs,warmMs});
+  const service=createGrillService({cli:['fake'],model:auto?undefined:model,schema,launch,problem,classify,startupMs,idleMs,warmMs});
   t.after(()=>service.close());
   return {processes,calls,service,params:method=>calls.filter(c=>c.method===method).map(c=>c.params)};
 }
@@ -134,6 +134,73 @@ test('resident Grill retires idle hosts and restarts on demand',async t=>{
 });
 
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('fresh installs select automatic prewarming, while local and environment overrides take priority',()=>{
+  assert.deepEqual(grillOptions({},{}),{model:undefined,prewarm:true});
+  assert.deepEqual(grillOptions({transport:'resident',prewarm:false},{}),{model:undefined,prewarm:false});
+  const local={model:'pinned',transport:'resident',prewarm:true};
+  assert.deepEqual(grillOptions(local,{}),{model:'pinned',prewarm:true});
+  assert.deepEqual(grillOptions(local,{MOTION_GRILL_MODEL:'alternative'}),{model:'alternative',prewarm:true});
+  assert.equal(grillOptions(local,{MOTION_GRILL_TRANSPORT:'exec'}),null);
+  for(const bad of [null,[],{transport:'exec'},{transport:'unknown'},{model:'--bad'},{model:'<MODEL_ID>'}]){
+    assert.equal(grillOptions(bad,{}),null);
+  }
+});
+
+test('auto selects the CLI thread model even if no model is pinned in effective config',async t=>{
+  for(const configured of ['account-model',null]){
+    const {service,params}=fixture(t,{auto:true,effective:{model:configured},change:{model:'account-model'}});
+    assert.deepEqual(service.selection(),{source:'auto',model:null});
+    service.warm();
+    await flush();
+    assert.equal(service.status().state,'ready');
+    assert.deepEqual(service.selection(),{source:'auto',model:'account-model'});
+    assert.equal(service.execModel(),'account-model');
+    assert.equal(params('turn/start').length,0);
+    assert.equal(params('model/list').length,0);
+    assert.ok(!('model' in params('thread/start')[0]));
+    assert.ok(!('modelProvider' in params('thread/start')[0]));
+    await service.run('website',null,1500);
+    assert.equal(service.status().lastUse,'hit');
+    assert.equal(params('turn/start')[0].model,'account-model');
+  }
+});
+
+test('auto validates the resolved provider and model before forwarding a prompt',async t=>{
+  for(const {effective,change} of [
+    {effective:{model:'expected'},change:{model:'different'}},
+    {effective:{model:null},change:{model:''}},
+    {effective:{model:null},change:{model:'--not-a-model'}},
+    {effective:{model_provider:'custom'},change:{modelProvider:'openai'}},
+    {effective:{model_provider:'openai'},change:{modelProvider:'custom'}}
+  ]){
+    const {service,params}=fixture(t,{auto:true,effective,change});
+    await assert.rejects(service.run('private',null,1500),{code:'config',beforeTurn:true});
+    assert.equal(params('turn/start').length,0);
+    assert.equal(service.selection().model,null);
+    if(effective.model_provider)assert.equal(service.canExec(),false);
+  }
+  const custom=fixture(t,{auto:true,effective:{model_provider:'custom'},change:{modelProvider:'custom',model:'family/model:free'}});
+  await custom.service.run('video',null,1500);
+  assert.equal(custom.params('turn/start')[0].model,'family/model:free');
+  assert.equal(custom.service.canExec(),false);
+});
+
+test('an explicit model still overrides the CLI and failed prewarms are not repeated on immediate submission',async t=>{
+  const manual=fixture(t,{effective:{model:'account-default'}});
+  await manual.service.run('test',null,1500);
+  assert.equal(manual.params('thread/start')[0].model,model);
+  assert.deepEqual(manual.service.selection(),{source:'override',model});
+  const broken=fixture(t,{auto:true,effective:{model:'preferred'},change:{model:'other'}});
+  broken.service.warm();
+  await flush();
+  assert.equal(broken.service.status().error,'config');
+  await assert.rejects(broken.service.run('query',null,1500),{code:'config',beforeTurn:true});
+  assert.equal(broken.processes.length,1);
+  assert.equal(broken.service.execModel(),'preferred');
+  assert.equal(broken.params('turn/start').length,0);
+});
+
 test('opening multiple workbenches prepares one validated empty thread without any prompt or turn',async t=>{
   const {service,params,processes}=fixture(t);
   service.warm();

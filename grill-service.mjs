@@ -2,11 +2,23 @@ import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {createGrillStream,displayable} from './grill-stream.mjs';
 
+// A missing setting means "let Codex choose". Never guess a model from the
+// catalog, the last conversation or a provider-specific list of defaults.
+const validModel=id=>typeof id==='string'&&/^[a-z0-9][a-z0-9._:/-]{0,127}$/i.test(id);
+export function grillOptions(local={},env=process.env){
+  if(!local||typeof local!=='object'||Array.isArray(local))return null;
+  const transport=env.MOTION_GRILL_TRANSPORT||local.transport||'auto';
+  const model=env.MOTION_GRILL_MODEL||local.model||undefined;
+  if(!['auto','resident'].includes(transport)||model!==undefined&&!validModel(model))return null;
+  return {model,prewarm:local.prewarm===undefined||local.prewarm===true};
+}
+
 // One private stdio server per workbench, not a network daemon. Every request
 // gets a fresh, ephemeral thread and the same full transcript as codex exec.
 export function createGrillService({cli,model,schema,problem,classify,launch=spawn,idleMs=30*60_000,startupMs=15000,warmMs=90_000}){
   let host,job,id=0,idle;
   let lastUse=null,warmAfter=0,catalogTimeouts=0,catalogRechecks=0;
+  let selected=model,provider='openai',confirmed=false,warmError=null;
   const cwd=tmpdir();
   const disabledFeatures=['apps','plugins','hooks','shell_tool','multi_agent'];
   const args=[...cli.slice(1),'app-server','--listen','stdio://',
@@ -33,7 +45,7 @@ export function createGrillService({cli,model,schema,problem,classify,launch=spa
       h.nextCheck=Date.now()+60_000;
       h.catalogId=++id;
       catalogRechecks++;
-      send({id:h.catalogId,method:'model/list',params:{modelProvider:'openai',limit:1}});
+      send({id:h.catalogId,method:'model/list',params:{modelProvider:provider,limit:1}});
     },250);
     h.catalogTimer.unref();
   }
@@ -60,7 +72,10 @@ export function createGrillService({cli,model,schema,problem,classify,launch=spa
       current.stream?.close();
       current.signal?.removeEventListener('abort',current.abort);
       if(current.warming){
-        if(error)warmAfter=Date.now()+30000;
+        if(error&&error.code!=='cancelled'){
+          warmError=error.code;
+          warmAfter=Date.now()+30000;
+        }
       }else if(error){
         current.reject(Object.assign(error,{beforeTurn:!current.sent}));
       }else current.resolve(value);
@@ -103,7 +118,7 @@ export function createGrillService({cli,model,schema,problem,classify,launch=spa
     job.thread=thread;
     clearTimeout(job.startup);
     job.sent=true;
-    rpc('turn/start',{threadId:thread,model,effort:'low',outputSchema:schema,
+    rpc('turn/start',{threadId:thread,model:selected,effort:'low',outputSchema:schema,
       input:[{type:'text',text:job.prompt,text_elements:[]}]},result=>{
       if(!result?.turn?.id||job.turn&&job.turn!==result.turn.id)return fail('invalid');
       job.turn=result.turn.id;
@@ -111,13 +126,25 @@ export function createGrillService({cli,model,schema,problem,classify,launch=spa
   }
   function startThread(){
     rpc('thread/start',{
-      model,modelProvider:'openai',serviceTier:'default',cwd,ephemeral:true,
+      // In auto mode let the CLI resolve the same model and provider as a
+      // fresh local thread. A configured override remains authoritative.
+      ...(model?{model}:{}),serviceTier:'default',cwd,ephemeral:true,
       approvalPolicy:'never',sandbox:'read-only',
       config:{mcp_servers:host.disabled,model_reasoning_effort:'low',web_search:'disabled'}
     },r=>{
-      if(!r?.thread?.id||r.thread.ephemeral!==true||r.model!==model||r.modelProvider!=='openai'||
+      if(r?.modelProvider&&r.modelProvider!==provider){
+        // A conflicting provider must also block exec, which ignores custom endpoints.
+        provider=null;
+        return fail('config');
+      }
+      if(!r?.thread?.id||r.thread.ephemeral!==true||!validModel(r.model)||
+         (selected&&r.model!==selected)||r.modelProvider!==provider||
          r.reasoningEffort!=='low'||r.serviceTier!=='default'||r.sandbox?.type!=='readOnly'||
          r.sandbox.networkAccess!==false||r.approvalPolicy!=='never')return fail('config');
+      selected=r.model;
+      confirmed=true;
+      warmError=null;
+      warmAfter=0;
       if(job.warming)reserve(r.thread.id);
       else startTurn(r.thread.id);
     });
@@ -148,7 +175,7 @@ export function createGrillService({cli,model,schema,problem,classify,launch=spa
     }
     const p=event.params;
     if(!job.thread||p?.threadId!==job.thread)return;
-    if(event.method==='model/rerouted'&&p.toModel!==model)return cancel('config');
+    if(event.method==='model/rerouted'&&p.toModel!==selected)return cancel('config');
     if(event.method==='turn/started'&&p.turn?.id&&!job.turn)job.turn=p.turn.id;
     if(!job.turn)return;
     if(p.turnId===job.turn){
@@ -169,6 +196,7 @@ export function createGrillService({cli,model,schema,problem,classify,launch=spa
     settle(null,result);
   }
   function connect(){
+    confirmed=false;
     const env={...process.env};
     delete env.CODEX_THREAD_ID;
     delete env.MOTION_CODEX_THREAD_ID;
@@ -217,6 +245,11 @@ export function createGrillService({cli,model,schema,problem,classify,launch=spa
       // An empty table would merge with the user's MCP entries. Explicitly
       // disable each one in our threads. Retain neither config nor credentials.
       rpc('config/read',{includeLayers:false,cwd},({config})=>{
+        // Re-evaluate on every new process. The effective config may have no
+        // model set, in which case thread/start resolves the account default.
+        provider=config?.model_provider??'openai';
+        selected=model||config?.model||undefined;
+        if(!validModel(provider)||selected!==undefined&&!validModel(selected))return fail('config');
         if(!config||disabledFeatures.some(k=>config.features?.[k]!==false)||
            config.web_search!=='disabled'||config.developer_instructions||config.instructions)return fail('config');
         self.disabled=Object.fromEntries(Object.keys(config.mcp_servers||{}).map(k=>[k,{enabled:false}]));
@@ -233,6 +266,9 @@ export function createGrillService({cli,model,schema,problem,classify,launch=spa
   function run(prompt,signal,limit,{draft,finish}={}){
     if(signal?.aborted)return Promise.reject(problem('cancelled'));
     if(job&&!job.warming)return Promise.reject(problem('failed'));
+    // Don't repeat a failed speculative handshake on the first submission.
+    if(!host&&canExec()&&warmError&&Date.now()<warmAfter&&['config','missing','timeout','network'].includes(warmError))
+      return Promise.reject(Object.assign(problem(warmError),{beforeTurn:true}));
     clearTimeout(idle);
     return new Promise((resolve,reject)=>{
       const abort=()=>cancel('cancelled');
@@ -259,6 +295,12 @@ export function createGrillService({cli,model,schema,problem,classify,launch=spa
       }catch{fail('config')}
     });
   }
-  const status=()=>({state:job?.warming?'starting':host?.spare?'ready':'idle',lastUse,catalogTimeouts,catalogRechecks});
-  return {warm,run,status,close:()=>job?cancel('cancelled'):retire(),active:()=>!!host};
+  const status=()=>({state:job?.warming?'starting':host?.spare?'ready':'idle',lastUse,catalogTimeouts,catalogRechecks,
+    ...(warmError?{error:warmError}:{})});
+  const selection=()=>({model:confirmed?selected:null,source:model?'override':'auto'});
+  // The isolated exec path ignores user config. Never silently send a custom
+  // provider's prompt to another provider if startup or validation fails.
+  const canExec=()=>provider==='openai'&&(!selected||validModel(selected));
+  return {warm,run,status,selection,canExec,execModel:()=>selected,
+    close:()=>job?cancel('cancelled'):retire(),active:()=>!!host};
 }
