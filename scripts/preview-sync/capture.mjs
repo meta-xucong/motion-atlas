@@ -68,7 +68,7 @@ async function prepare(page,row,attempt){
   if(!res?.ok())throw Object.assign(Error('官方演示 HTTP '+res?.status()),{permanent:[401,403,404,410].includes(res?.status())});
   const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
   const stage=page.locator(selector(item,rule.view)).filter({visible:true}).first();
-  if(early)await stage.waitFor({state:'visible',timeout:18000});
+  if(early)await stage.waitFor({state:'visible',timeout:35000});
   if(!permitted(page.url(),item)||/not found|just a moment|^404|sign in|^error\b|access denied/i.test(await page.title()))
     throw Object.assign(Error('演示不可公开访问'),{permanent:true});
   if(!early)await stage.waitFor({state:'visible',timeout:8500});
@@ -143,7 +143,7 @@ async function film(page,row,stage,clip,attempt,centered){
     const safe=await element.evaluate(el=>!el.closest('a,form,[disabled]')&&!/pay|buy|log in|sign in|sign up|subscribe|delete|remove|download|copy|share|send|install|open in|checkout|debug|sign out|publish/i.test(el.innerText+' '+el.getAttribute('aria-label'))).catch(()=>false);
     if(safe){control={x:rect.x+rect.width/2,y:rect.y+rect.height/2};break}
   }
-  if(/-3d-card|-aurora-background|hover|parallax|code-comparison/.test(row.item.id))control=null;
+  if(/-3d-card|-aurora-background|^ac-vortex$|hover|parallax|code-comparison/.test(row.item.id))control=null;
   const start=slide?{x:x+w*.5,y:y+h*.5}:control||{x:x+w*.35,y:y+h*.48};
   const input=stage.locator('input[type="text"]:visible,input:not([type]):visible,textarea:visible').first();
   const type=/input|search|placeholder|textarea/.test(row.item.id)&&await input.count();
@@ -206,13 +206,15 @@ export async function capture(row,{browser,encoder},options){
       colorScheme:shapes?'dark':'light',proxy:captureProxy(),
       acceptDownloads:false,serviceWorkers:'block',permissions:[],locale:'en-US',reducedMotion:'no-preference'});
     const close=()=>page.context().close().catch(()=>{});
-    const timer=setTimeout(close,52000);
+    const timer=setTimeout(close,item.sourceId==='ac'&&attempt>1?105000:52000);
     page.setDefaultTimeout(8000);
     const tmp=path.join(work,randomUUID()+'.webm');
     try{
       // No persistent browser profile, login, form submission or links out of the demo.
       await page.context().route('**/*',async route=>{
         const r=route.request(),u=new URL(r.url());
+        // These tracking scripts can block hydration of the Aceternity docs.
+        if(item.sourceId==='ac'&&['analytics.aceternity.com','files.tlt-cdn.com'].includes(u.hostname))return route.abort();
         if(!['GET','HEAD'].includes(r.method())||u.protocol!=='https:'||
           /^(localhost$|127\.|0\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(u.hostname)||
           r.isNavigationRequest()&&r.frame()===page.mainFrame()&&!permitted(u,item))return route.abort();
