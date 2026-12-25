@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import {askCodex,askDesigner,askGrill,configured,diagnostics} from './codex.mjs';
+import {askCodex,askDesigner,askGrill,warmGrill,closeGrill,configured,diagnostics} from './codex.mjs';
 import {wantsGrill,finishGrill,approveGrill,localGrill} from './grill.mjs';
 import {tools,groups} from './design-tools.mjs';
 import {designIntent,designPool,localDesign} from './design-engine.mjs';
@@ -154,6 +154,15 @@ const staticFiles = new Map([
 ]);
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if(req.method==='POST'&&url.pathname==='/api/grill/warm'){
+    const host=req.headers.host;
+    if(!/^(?:127\.0\.0\.1|localhost):\d+$/.test(host)||req.headers.origin!=='http://'+host||
+       req.headers['x-motion-atlas']!=='grill')return json(res,403,{error:'来源不受允许'});
+    res.writeHead(204,{'Cache-Control':'no-store'});
+    res.end();
+    if(!busy)warmGrill();
+    return;
+  }
   if(board&&(url.pathname==='/api/board'||url.pathname==='/api/board/identity'))return board.route(req,res,url,json);
   if(board&&url.pathname.startsWith('/api/handoff/'))await board.read();
   if(req.method==='GET'&&(url.pathname==='/resources.json'||url.pathname==='/api/status')){
@@ -367,14 +376,15 @@ export const server = http.createServer(async (req, res) => {
     if(busy)return json(res,429,{error:'上一条分析还在进行，请稍后重试。',code:'busy'});
     const stream=req.headers.accept==='application/x-ndjson';
     const controller=new AbortController();
-    const emit=event=>{if(!res.destroyed)res.write(JSON.stringify(event)+'\n')};
+    const emit=event=>{if(!res.destroyed&&!res.writableEnded)res.write(JSON.stringify(event)+'\n')};
     res.on('close',()=>{if(!res.writableEnded)controller.abort()});
     if(stream)res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});
     busy=true;
     try {
       const options={transcript:design?context:motionTurns,query,direct:direct||more,signal:controller.signal,
         progress:stream?info=>emit({event:'progress',...info}):undefined};
-      const response=await (grill?askGrill({...options,transcript,finish}):design?askDesigner(plan,options):askCodex(pool.slice(0,84),options));
+      const response=await (grill?askGrill({...options,transcript,finish,
+        draft:stream?draft=>emit({event:'draft',draft}):undefined}):design?askDesigner(plan,options):askCodex(pool.slice(0,84),options));
       if(res.destroyed)return;
       if(stream){emit({event:'result',response:finalize(response)});res.end();return}
       return json(res,200,finalize(response));
@@ -429,6 +439,7 @@ export const server = http.createServer(async (req, res) => {
   }
   json(res, 404, { error: '未找到' });
 });
+server.on('close',closeGrill);
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   server.listen(port, '127.0.0.1', async () => {
     if(board)await board.ready(server);

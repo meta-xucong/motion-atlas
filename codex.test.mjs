@@ -7,11 +7,35 @@ import path from 'node:path';
 // This test process must never invoke a real model, even on a logged-in machine.
 const dir=await mkdtemp(path.join(tmpdir(),'motion-atlas-fixture-'));
 const fixture=path.join(dir,'fake-cli.cjs');
+const gate=path.join(dir,'wait-for-client');
 await writeFile(fixture,[
+  'if(process.argv.includes("app-server")){',
+  '  process.stdin.once("data",data=>console.log(JSON.stringify({id:JSON.parse(data).id,error:{message:"unexpected argument"}})));',
+  '  return;',
+  '}',
   'let input="";',
   'process.stdin.setEncoding("utf8");',
   'process.stdin.on("data",chunk=>input+=chunk);',
   'process.stdin.on("end",()=>{',
+  '  if(input.includes("fixture-grill-")){',
+  '    const emit=question=>console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text:JSON.stringify({phase:"ask",domain:"web",question,options:[]})}}));',
+  '    if(input.includes("fixture-grill-legacy"))return emit("旧版问题？");',
+  '    if(input.includes("fixture-grill-fallback"))return emit(process.argv[process.argv.indexOf("--model")+1]==="same-model"?"同模型？":"模型不符？");',
+  '    emit("中途消息？");',
+  '    console.log(JSON.stringify({type:"item.completed",item:{type:"reasoning",text:"turn.completed"}}));',
+  '    if(input.includes("fixture-grill-failed")){',
+  '      console.log(JSON.stringify({type:"turn.failed",error:{message:"401 unauthorized"}}));return;',
+  '    }',
+  '    if(input.includes("fixture-grill-bad")){',
+  '      emit("两个问题？要一起问吗？");console.log(JSON.stringify({type:"turn.completed"}));return;',
+  '    }',
+  '    const hold=setInterval(()=>{if(!require("node:fs").existsSync(require("node:path").join(__dirname,"wait-for-client")))clearInterval(hold)},20);',
+  '    setTimeout(()=>{clearInterval(hold);process.exitCode=1},5000).unref();',
+  '    setTimeout(()=>{',
+  '      emit("完整问题？");process.stdout.write("{\\"type\\":\\"turn.com");',
+  '      setTimeout(()=>process.stdout.write("pleted\\"}\\r\\n"),20);',
+  '    },20);return;',
+  '  }',
   '  if(input.includes("fixture-failure")){',
   '    console.log(JSON.stringify({type:"turn.failed",error:{message:"network connection interrupted"}}));',
   '    process.exitCode=1;return;',
@@ -23,8 +47,49 @@ await writeFile(fixture,[
 after(async()=>{await unlink(fixture);await rmdir(dir)});
 process.env.CODEX_CLI_JS=fixture;
 process.env.MOTION_DIAGNOSTICS='off';
-const {classify,decodeOutput,validateResult,problem,withRetry}=await import('./codex.mjs');
+process.env.MOTION_GRILL_TRANSPORT='exec';
+const {askGrill,classify,decodeOutput,validateResult,problem,withRetry}=await import('./codex.mjs');
 const {server}=await import('./server.mjs');
+
+const interview=(name,signal)=>askGrill({transcript:[{role:'user',content:'fixture-grill-'+name}],signal});
+test('an unsupported resident handshake falls back to exec with the same model in one attempt',async t=>{
+  const prior=process.env.MOTION_GRILL_MODEL;
+  process.env.MOTION_GRILL_TRANSPORT='resident';
+  process.env.MOTION_GRILL_MODEL='same-model';
+  const resident=await import('./codex.mjs?resident-test');
+  process.env.MOTION_GRILL_TRANSPORT='exec';
+  if(prior===undefined)delete process.env.MOTION_GRILL_MODEL;
+  else process.env.MOTION_GRILL_MODEL=prior;
+  t.after(resident.closeGrill);
+  assert.equal(resident.diagnostics().grill.transport,'resident');
+  const steps=[];
+  const result=await resident.askGrill({transcript:[{role:'user',content:'fixture-grill-fallback'}],
+    progress:info=>steps.push(info.attempt)});
+  assert.equal(result.question,'同模型？');
+  assert.deepEqual(steps,[1]);
+  assert.deepEqual(resident.diagnostics().grill,{transport:'resident',running:false,last:'exec'});
+});
+
+test('Grill waits for a split terminal event, then answers before the CLI exits',async()=>{
+  // The CLI cannot exit successfully until the caller has received its answer.
+  await writeFile(gate,'');
+  try{
+    const result=await interview('stream');
+    assert.equal(result.question,'完整问题？');
+    assert.equal(result.mode,'codex');
+    assert.deepEqual(result.matches,[]);
+  }finally{await unlink(gate)}
+});
+
+test('Grill keeps legacy CLI support and rejects failed, invalid or cancelled turns',async()=>{
+  assert.equal((await interview('legacy')).question,'旧版问题？');
+  await assert.rejects(interview('failed'),{code:'auth',attempts:1});
+  await assert.rejects(interview('bad'),{code:'invalid',attempts:2});
+  const controller=new AbortController();
+  const active=interview('cancel',controller.signal);
+  controller.abort();
+  await assert.rejects(active,{code:'cancelled'});
+});
 
 test('CLI distinguishes login, usage, configuration, transport and schema failures',()=>{
   for(const [message,code] of [
@@ -73,6 +138,11 @@ test('stream hides provisional matches and distinguishes follow-up, failure and 
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const base='http://127.0.0.1:'+server.address().port;
+  const warm=headers=>fetch(base+'/api/grill/warm',{method:'POST',headers});
+  assert.equal((await warm({origin:'https://other.invalid','X-Motion-Atlas':'grill'})).status,403);
+  assert.equal((await warm({origin:base})).status,403);
+  assert.equal((await warm({origin:base,'X-Motion-Atlas':'grill'})).status,204);
+  assert.equal((await (await fetch(base+'/api/status')).json()).codex.grill.running,false);
   const request=(content,local=false)=>fetch(base+'/api/interview',{method:'POST',
     headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},
     body:JSON.stringify({transcript:[{role:'user',content}],local})});
