@@ -1,5 +1,5 @@
 interface:
   display_name: "Motion Atlas"
-  short_description: "从一句想法开始，逐题确认网站、视频等任务需求，按需匹配前端设计素材"
-  default_prompt: "请用 $motion-atlas 逐题帮我想清楚要做的事，汇总需求后等我确认。"
+  short_description: "逐题明确需求，前端任务在会话工作台预览选材、位置和进度"
+  default_prompt: "请用 $motion-atlas 逐题帮我明确需求。前端任务同步打开本次工作台，确认后展示选材和应用位置。"
 

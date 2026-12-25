@@ -66,17 +66,17 @@ test('follow-up answers preserve or replace scopes and pagination is disjoint',(
   assert.ok(remaining.length&&remaining.every(x=>!page.includes(x.id)));
 });
 
-test('model results are bounded, deduplicated, supplemented from the same pool only and never during questions',()=>{
+test('model results are bounded and deduplicated, without padding short or empty answers',()=>{
   const pool=motionPool(catalog,'科技官网背景');
   const answer={phase:'recommend',mode:'codex',matches:[{id:'not-offered'},{id:pool[1].id},{id:pool[1].id}]};
   const out=completeMotion(answer,pool,'科技官网背景');
-  assert.equal(out.matches.length,12);
-  assert.equal(new Set(ids(out.matches)).size,12);
+  assert.equal(out.matches.length,1);
+  assert.deepEqual(ids(out.matches),[pool[1].id]);
   assert.ok(out.matches.every(m=>pool.some(p=>p.id===m.id)));
   assert.equal(out.matches[0].id,pool[1].id);
-  assert.ok(out.matches.slice(1).every(m=>m.related));
+  assert.deepEqual(completeMotion({...answer,matches:[]},pool,'推荐十二款背景').matches,[]);
   assert.equal(completeMotion(answer,pool,'只给我最匹配的背景').matches.length,1);
-  assert.equal(completeMotion(answer,pool,'推荐三个背景').matches.length,3);
+  assert.equal(completeMotion(answer,pool,'推荐三个背景').matches.length,1);
   const ask={phase:'ask',matches:[]};
   assert.equal(completeMotion(ask,pool,'背景'),ask);
 });

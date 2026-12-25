@@ -11,4 +11,5 @@ Thumbs.db
 coverage/
 .codex/
 .local-motion/
+.workbench.json
 

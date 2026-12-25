@@ -18,21 +18,22 @@ const questions = {
   }
 };
 
-export function requestedCount(text) {
+export function requestedCount(text,defaultLimit=20) {
+  text=text.replace(/一两(?=个|种|项|款|例)/g,'两').replace(/(?:1\s*[-~至到]\s*2)(?=个|种|项|款|例)/g,'2');
   const digits={'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
   const counts=text.matchAll(/(\d+|二十|十[一二三四五六七八九]?|[一两二三四五六七八九])\s*(款|种|个|项|例)/g);
-  let limit=20;
+  let limit=defaultLimit;
   for(const match of counts){
     const [,token,unit]=match;
     const before=text.slice(0,match.index).trimEnd();
     const after=text.slice(match.index+match[0].length).trimStart();
     // “做一个漂亮的网站” describes the project, not the number of results.
     if(/^(?:问题|页面|网站|官网|项目|作品集|产品|应用|选项)/.test(after))continue;
-    if(!/(?:推荐|给我|给出|找|来|只要|挑|选|展示|需要|列出|要)$/.test(before)
+    if(!/(?:推荐|给我|给出|找|来|只要|只给|至多|最多|限制|不超过|挑|选|展示|需要|列出|要)$/.test(before)
       && !/^(?:案例|推荐|示例|动效|特效|方案|组件|效果|素材)/.test(after)
       && before && (unit==='个'||/^(?:一|1)$/.test(token)))continue;
     const n=digits[token]||Number(token)||(token.startsWith('十')?10+digits[token.slice(1)]:20);
-    limit=Math.min(n,20);
+    limit=Math.min(n,defaultLimit);
   }
   return limit;
 }

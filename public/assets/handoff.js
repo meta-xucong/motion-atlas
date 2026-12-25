@@ -129,6 +129,23 @@ export function setupHandoff(catalog,getAnswer){
   const mode=()=>manual.checked?'fill':'send';
   try{manual.checked=localStorage.getItem(preference)!=='send'}catch{}
   const hidePeek=setupPeek(dialog,list,index);
+  const memory=setupMemory();
+  const views=new Map(),zoomed=new Set();
+  function recordChoice(id,chosen){
+    const item=index.get(id);
+    if(item?.source&&!item.referenceKind&&current?.ticket)memory.save(current.ticket,id,chosen);
+  }
+  document.addEventListener('previewstate',event=>{
+    const el=event.target,id=el.dataset.preview,mode=event.detail;
+    if(!id||!index.has(id)||mode==='loading'||mode==='opening')return;
+    // An explicit expanded view takes priority over a background card remount.
+    const detail=el.id==='expandedPreview',peek=!!el.closest('#peekStage');
+    if(!detail&&(zoomed.has(id)||!peek&&!el.closest('.current')))return;
+    if(detail)zoomed.add(id);
+    if(views.get(id)===mode)return;
+    views.set(id,mode);
+    if(dialog.open&&!busy&&selected().includes(id)&&(peek||detail))refresh(120);
+  });
   let current,source,draft,timer,generation=0,busy=false,editing=false,defaultGoal,goalOwner;
   const renderMarks=()=>{
     const scope=document.querySelector('.current .send-strip');
@@ -186,7 +203,8 @@ export function setupHandoff(catalog,getAnswer){
     if(!info.textContent)info.textContent='连接中…';
     timer=setTimeout(async()=>{
       try{
-        const data=await post('prepare',{ticket:source.ticket,example:source.example,ids,goal,mode:action});
+        const shown=Object.fromEntries(ids.filter(id=>views.has(id)).map(id=>[id,views.get(id)]));
+        const data=await post('prepare',{ticket:source.ticket,example:source.example,ids,goal,mode:action,views:shown});
         if(!dialog.open||version!==generation)return;
         ready(data);
       }catch(e){
@@ -244,6 +262,7 @@ export function setupHandoff(catalog,getAnswer){
     const id=b.dataset.pick;
     if(!entries(current).some(t=>t.id===id))return;
     if(marks.has(id))marks.delete(id);else marks.add(id);
+    recordChoice(id,marks.has(id));
     renderMarks();
   });
   function syncList(){
@@ -259,7 +278,11 @@ export function setupHandoff(catalog,getAnswer){
     goals.set(goalOwner,goalInput.value);
     refresh(320);
   };
-  list.onchange=e=>{if(e.target.matches('input[type=checkbox]'))syncList()};
+  list.onchange=e=>{
+    if(!e.target.matches('input[type=checkbox]'))return;
+    if(source===current)recordChoice(e.target.value,e.target.checked);
+    syncList();
+  };
   $('changeScope').onclick=()=>{
     editing=!editing;
     renderList();
@@ -334,5 +357,47 @@ export function setupHandoff(catalog,getAnswer){
   $('closeSend').onclick=()=>dialog.close();
   dialog.oncancel=e=>{if(busy)e.preventDefault()};
   dialog.onclose=()=>{generation++;clearTimeout(timer);draft=null;hidePeek();focusPreview(null);updateScene()};
-  return ()=>{if(current===getAnswer())renderMarks();else {current=getAnswer();marks.clear()}};
+  return initial=>{
+    if(current!==getAnswer()||Array.isArray(initial)){
+      if(current?.ticket!==getAnswer()?.ticket){views.clear();zoomed.clear()}
+      current=getAnswer();marks.clear();
+      for(const id of initial||[])if(entries(current).some(item=>item.id===id))marks.add(id);
+    }
+    renderMarks();
+  };
+}
+
+function setupMemory(){
+  const button=document.createElement('button');
+  button.type='button';button.id='tasteButton';button.title='选材偏好';
+  button.setAttribute('aria-label','选材偏好');button.setAttribute('aria-haspopup','dialog');
+  button.innerHTML=icon('Heart');
+  const anchor=document.querySelector('.board-nav a:last-child')||$('suggest');
+  anchor.before(button);
+  const dialog=document.createElement('dialog');
+  dialog.id='tasteDialog';dialog.className='paper';dialog.setAttribute('aria-labelledby','tasteTitle');
+  dialog.innerHTML='<div><h2 id="tasteTitle">选材偏好</h2><button type="button" class="round" aria-label="关闭选材偏好">'+icon('X')+'</button></div>'+
+    '<label>记住我选用的动效<input type="checkbox" disabled></label>'+
+    '<div><span role="status"></span><button type="button" data-clear-taste disabled>清空记录</button></div>';
+  document.body.append(dialog);
+  const enabled=dialog.querySelector('input'),note=dialog.querySelector('[role=status]'),clear=dialog.querySelector('[data-clear-taste]');
+  let tail=Promise.resolve();
+  function apply(body){
+    tail=tail.then(()=>post('preferences',body)).then(data=>{
+      enabled.checked=data.enabled;
+      enabled.disabled=false;clear.disabled=!data.count;
+      note.textContent=(data.enabled?'本机已记录 ':'已暂停 · 保留 ')+data.count+' 项';
+      button.classList.toggle('has-memory',data.enabled&&data.count>0);
+    }).catch(()=>{note.textContent='偏好暂时不可用';enabled.disabled=clear.disabled=true});
+  }
+  button.onclick=()=>{dialog.showModal();apply({action:'status'})};
+  dialog.querySelector('.round').onclick=()=>dialog.close();
+  enabled.onchange=()=>apply({action:enabled.checked?'on':'off'});
+  clear.onclick=()=>{
+    if(!clear.dataset.ready){clear.dataset.ready='1';clear.textContent='确认清空';return}
+    apply({action:'clear'});reset();
+  };
+  function reset(){delete clear.dataset.ready;clear.textContent='清空记录'}
+  dialog.onclose=reset;
+  return {save:(ticket,id,chosen)=>apply({action:chosen?'choose':'undo',ticket,id})};
 }

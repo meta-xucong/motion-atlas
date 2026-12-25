@@ -275,6 +275,31 @@ atlas-example:not(.live) *,body:has(dialog[open]) main atlas-example *{animation
 /* ac-3d-card. Keep the hit area flat and project the frame and contents
    from the same centre. Only the preview itself clips its media. */
 .result-card>.card-plane{display:flex;flex:1;flex-direction:column;min-width:0}
+/* A single precise match gets the full gallery width. */
+.results.solo .result-grid{grid-template-columns:minmax(0,1fr)}
+.current .reply:has(.results.solo) .assistant-name{margin:16px 0 2px}
+.reply:has(.results.solo) .send-strip{margin-bottom:14px;padding-block:6px}
+.results.solo .result-top h2{font-size:clamp(28px,2.6vw,46px)}
+.results.solo .response-summary{margin:8px 0 22px}
+@media(min-width:900px){
+  .results.solo .result-card>.card-plane{
+    display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+    grid-template-rows:auto 1fr auto auto;align-items:start;column-gap:clamp(20px,3vw,54px);
+    padding-right:clamp(6px,1.2vw,24px)
+  }
+  .results.solo .preview-wrap{grid-row:1/5;position:sticky;top:72px;aspect-ratio:1.65}
+  .results.solo .result-source{margin:10px 0}
+  .results.solo .result-heading h3{font-size:clamp(26px,2.3vw,42px)}
+  .results.solo .case-note{margin-bottom:6px}
+  .results.solo .type-tags{margin-top:8px}
+  .results .result-grid:has(>.result-card:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .results.solo .response-summary{font-size:14px;line-height:1.55;margin:6px 0 18px}
+  .results.solo .result-source{margin:10px 0 4px}
+  .results.solo .result-heading h3{margin-bottom:4px}
+  .results.solo .insight{line-height:1.5}
+}
 @media(prefers-reduced-motion:no-preference){
   [data-depth-card]{
     perspective:clamp(1100px,94vw,1850px);

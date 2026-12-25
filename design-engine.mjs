@@ -12,7 +12,7 @@ const buildRequest=/(?:做|制作|创建|设计|搭建|开发|优化|建设|生�
 const effectRequest=/(?:动效|特效|动画|案例|素材|视差|悬停|极光|背景|微交互|滚动|转场|打字机|motion primitives|react bits|aceternity|libraries\.dev|cult ui|animate ui)/i;
 const specific=/无障碍|可访问性|a11y|wcag|端到端测试|自动化测试|截图验收|字体自托管|图标库|拖拽排序|图表库|轮播库|组件测试|配色方案|审美规范|排版规范/i;
 const noReact=/(?:不要|不用|不使用|排除|无|非|without|no)\s*react\b(?!\s*bits)/i;
-const negative=/(?:不要|不用|不使用|排除|去掉|禁用|不想用|不引入|避免|无需|不用装|不需要|without|except|exclude|no)\s*$/i;
+const negative=/(?:不要|不用|不使用|排除|去掉|禁用|不想用|不引入|避免|无需|不用装|不需要|without|except|exclude|\bno)\s*(?:[^,，。;；]{1,48}?(?:和|及|与|、|或|and\b|or\b)\s*)?$/i;
 export function stackOf(query){
   if(noReact.test(query))return 'nonreact';
   const stacks=[...query.matchAll(/(?:react(?!\s*bits)|next(?:\.?js)?|vue|nuxt|angular|svelte|solid(?:js)?|astro|原生(?:页面|网页|前端|三件套|开发|实现|技术栈|网站|项目|写法|代码|的)?\s*(?:html|js|css)?|纯\s*(?:html|js|css)|vanilla(?:\s*js)?|html\s*[+\/]\s*css)/ig)];
@@ -87,7 +87,6 @@ export function designPool(query,{directory=false,group,exclude=[]}={}){
   if(!directory)matched.sort((a,b)=>b.score-a.score);
   const candidates=matched.map(x=>x.tool);
   let selected=matched.filter(x=>x.score>0).map(x=>x.tool);
-  if(!selected.length&&!exclude.length&&(!skipped.length||noDeps))selected=candidates.filter(x=>['taste','pro-max','impeccable','playwright'].includes(x.id));
   const count=Number(query.match(/(?:推荐|给我|选|要|来|找|挑|提供)\s*(\d{1,2})\s*(?:个|项|种|款|套)/)?.[1]);
   const limit=Math.min(count||6,17);
   return {candidates,stack,noDeps,skipped,limit,selected:directory?candidates:selected.slice(0,limit)};

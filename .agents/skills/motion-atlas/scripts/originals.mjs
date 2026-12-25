@@ -91,10 +91,22 @@ export async function collect(projectRoot,manifestFile,store=home()){
   return [...ids];
 }
 
+// Optional private annotations are bound to a specific saved effect, not just its ID.
+// A changed image, renderer or source reference invalidates the previous review.
+export const reviewKey=(project,row)=>digest(JSON.stringify([project,row]));
+async function readReviews(store){
+  const file=path.join(store,'.reviews.json');
+  try{
+    const st=await lstat(file);
+    if(st.isFile()&&st.size<=1024*1024)return JSON.parse(await readFile(file,'utf8'))||{};
+  }catch{} // Unrated originals must still load if the optional file is missing or invalid.
+  return {};
+}
 export async function collection(store=home(),{images=false,privateRefs=false}={}){
   const items=[],assets=new Map(),refs=new Map(),issues=[];
   let files;
   try{files=await readdir(store)}catch(err){if(err.code==='ENOENT')return {items,assets,refs,issues};throw err}
+  const reviews=files.includes('.reviews.json')?await readReviews(store):{};
   for(const file of files.sort().filter(f=>f.endsWith('.json')&&slug.test(f.slice(0,-5)))){
     try{
       const filename=path.join(store,file),st=await lstat(filename);
@@ -104,6 +116,11 @@ export async function collection(store=home(),{images=false,privateRefs=false}={
       const next=[],blobs=new Map();
       for(const e of rows){
         const item=metadata(project,e);
+        const rating=reviews[reviewKey(project,e)];
+        if(rating&&['DOM','SVG','CSS','Canvas 2D','WebGL','WebGPU'].includes(rating.engine)
+          &&['轻微','明显','突出'].includes(rating.level)){
+          item.original.review={engine:rating.engine,level:rating.level};
+        }
         if(items.some(x=>x.id===item.id)||next.some(x=>x.id===item.id))fail('编号重复');
         for(const key of e.images){
           if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key)||typeof raw[key]!=='string')fail('素材缺失');

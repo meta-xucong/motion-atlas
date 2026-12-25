@@ -1,4 +1,4 @@
-import {cp, mkdir, access} from 'node:fs/promises';
+import {cp, mkdir, access, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -24,6 +24,9 @@ await mkdir(parent,{recursive:true});
 for(const name of names){
   await cp(path.join(root,'.agents','skills',name),path.join(parent,name),
     {recursive:true,force:replace,errorOnExist:!replace});
+  if(name==='motion-atlas'){
+    await writeFile(path.join(parent,name,'.workbench.json'),JSON.stringify({root}),{mode:0o600});
+  }
 }
 console.log('已安装 '+names.join('、')+'。重新打开 Codex 对话以刷新 Skill。');
 
