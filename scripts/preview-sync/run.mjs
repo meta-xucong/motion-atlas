@@ -2,11 +2,12 @@ import path from 'node:path';
 import {statfsSync} from 'node:fs';
 import {constants,setPriority} from 'node:os';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {argumentsFor,countBy,plan,sources,work} from './plan.mjs';
-import {bootstrap,installed,indexFile,json,lock,message,parallel,retry,save} from './storage.mjs';
+import {argumentsFor,countBy,installBatch,plan,sources,work} from './plan.mjs';
+import {bootstrap,installed,indexFile,json,legacyClip,lock,message,parallel,retry,save,storeAsset} from './storage.mjs';
+import {officialClip} from './media.mjs';
 import {browserTools,inspector} from './verify.mjs';
 import {capture} from './capture.mjs';
-import {actionFor,isRecovery} from './gestures.mjs';
+import {actionFor} from './gestures.mjs';
 import {recordComponent} from './record.mjs';
 
 const background=process.env.MOTION_PREVIEW_WORKER==='1'&&typeof process.send==='function';
@@ -88,7 +89,8 @@ async function main(){
     checkpoint();
     const {review,skipped,verified,installed}=report.counts;
     notify(review||report.pending?'partial':'complete');
-    if((!verified&&!installed&&review)||((options.recovery||options.interactive)&&(review||report.pending||options.audit&&skipped)))process.exitCode=2;
+    const strict=options.recovery||options.interactive||options.ids&&rows.some(row=>row.rule.pair);
+    if((!verified&&!installed&&review)||(strict&&(review||report.pending||options.audit&&skipped)))process.exitCode=2;
     console.log('结果',report.counts,'预览模式',report.modes,'待处理',report.pending,'报告',reportFile);
   }
   const todo=rows.filter(row=>{
@@ -115,9 +117,10 @@ async function main(){
     for(const {row,record,issue:problem,fingerprint,changed} of results){
       const {id}=row.item;
       const owner=signatureOwners.get(fingerprint);
-      const missingRecording=options.audit&&(options.recovery||row.rule.sample&&!options['no-capture'])&&!row.previous?.protected&&actionFor(id)&&
-        row.previous.mode!=='adapted'&&!(row.rule.sample&&row.previous.mode==='reel'&&row.previous.live);
-      const missingComponent=options.audit&&row.rule.sample&&!row.previous?.protected&&
+      const paired=row.rule.sample||row.rule.pair;
+      const missingRecording=options.audit&&(options.recovery||paired&&!options['no-capture'])&&!row.previous?.protected&&actionFor(id)&&
+        row.previous.mode!=='adapted'&&!(paired&&row.previous.mode==='reel'&&row.previous.live);
+      const missingComponent=options.audit&&paired&&!row.previous?.protected&&
         (row.rule.static?row.previous.mode!=='native':row.previous.mode!=='native'&&row.previous?.live?.mode!=='native');
       const promo=options.audit&&row.item.sourceId==='motion'&&row.item.series==='sections'&&
         !row.previous?.protected&&!row.previous?.officialVideo;
@@ -127,10 +130,10 @@ async function main(){
       if(failure){
         // A structurally intact old film may be blank, duplicated or fail
         // decoding. Retain it until its replacement has passed every check.
-        if(!options.audit&&allowCapture&&record?.mode==='reel'&&record.live&&row.rule.sample){
+        if(!options.audit&&allowCapture&&record?.mode==='reel'&&record.live&&paired){
           try{
             const replacement=await retry(()=>recordComponent(row,record.live,runtime,check.base),options.attempts);
-            await accept([{row,record:replacement}],false);
+            await accept([{row,record:withLegacyPriority(row,replacement)}],false);
           }catch(error){set(row,'review',failure+' · 重录未完成 '+message(error))}
           continue;
         }
@@ -148,12 +151,30 @@ async function main(){
       if(!options.audit)index[id]={...record,version:row.version,fingerprint,checked:new Date().toISOString()};
       const live=row.liveCheck||record?.liveEvidence||(record?.live&&record.evidence);
       set(row,options.audit?'verified':'installed','',{mode:record?.mode||row.previous.mode,changed,
-        ...(live?{gesture:live.mode,liveChanged:live.changed}:{}),componentIssue:reasons.get(id)});
+        ...(live?{gesture:live.mode,liveChanged:live.changed,interaction:live.interaction}:{}),componentIssue:reasons.get(id)});
     }
     if(!options.audit||Object.keys(index).length)save(indexFile,index);
     checkpoint();
     console.log('已处理 '+(rows.length-report.pending)+' / '+rows.length+' · 需复查 '+(report.counts.review||0));
   };
+  function withLegacyPriority(row,record){
+    return row.rule.pair&&row.previous?.legacy?{...record,preferRecording:true,managedPair:true}:record;
+  }
+  async function originalFor(row){
+    const prev=row.previous;
+    if(row.rule.pair){
+      if(prev?.legacy){
+        const bytes=legacyClip(row.item.id);
+        if(bytes)return {file:storeAsset(bytes,'webm'),note:'保留官网原片 · 可试用本机组件'};
+      }
+      if(row.rule.pair.movie){
+        // No network dependency when a verified local film is already present.
+        if(prev?.intact&&prev.file==='p-'+row.rule.pair.digest.slice(0,32)+'.webm')return prev;
+        return officialClip(row,options).catch(()=>undefined);
+      }
+    }
+    if(row.rule.sample&&!options.refresh&&prev?.intact&&prev.mode==='reel')return prev;
+  }
   // Use the same small bundles for targeted installs and a full first-time setup.
   // Save their results before processing the large icon sets and site queue.
   const processBatch=async rowsToInstall=>{
@@ -184,7 +205,7 @@ async function main(){
         // Check the interactive half independently. A playing recording
         // cannot prove that the sandboxed module still mounts and responds.
         if(options.audit||options['no-capture'])await parallel(batch,Math.min(options.jobs,2),async({row,record})=>{
-          if(!row.rule.sample||row.rule.static||row.previous?.protected)return;
+          if(!(row.rule.sample||row.rule.pair)||row.rule.static||row.previous?.protected&&!row.previous.live)return;
           const entry=record||row.previous;
           const live=entry.mode==='native'?entry:entry.live;
           if(!live)return;
@@ -197,9 +218,9 @@ async function main(){
             const {row,record}=entry;
             if(!actionFor(row.item.id)||row.rule.static)return;
             try{
-              const original=row.rule.sample&&!options.refresh&&row.previous?.intact&&row.previous.mode==='reel'?row.previous:null;
+              const original=await originalFor(row);
               if(!runtime.encoder&&!original)throw Error('未找到 FFmpeg');
-              entry.record=await retry(()=>recordComponent(row,record,runtime,check.base,{original}),options.attempts);
+              entry.record=withLegacyPriority(row,await retry(()=>recordComponent(row,record,runtime,check.base,{original}),options.attempts));
             }catch(error){
               // Keep an existing preview and retry on the next run. Do not count it as recorded.
               entry.failed=true;
@@ -245,10 +266,8 @@ async function main(){
     runtime=await browserTools(!options.audit&&!options['no-capture']);
     check=await inspector(runtime.browser);
     if(options.audit)await processBatch(todo);
-    else {
-      await processBatch(todo.filter(r=>isRecovery(r.item.id)));
-      await processBatch(todo.filter(r=>!isRecovery(r.item.id)));
-    }
+    else for(const batch of new Set(todo.map(installBatch)))
+      await processBatch(todo.filter(row=>installBatch(row)===batch));
     finish();
   }catch(error){
     report.error=message(error);

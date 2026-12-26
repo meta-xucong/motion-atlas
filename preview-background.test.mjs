@@ -158,6 +158,8 @@ test('Liquid Ether gets a recording and a live component without expanding the 7
   const existing={'rb-liquid-ether':{mode:'native',version:row.version,intact:true}};
   assert.equal(plan({ids},existing)[0].action,'registry');
   existing['rb-liquid-ether'].mode='adapted';
+  assert.equal(plan({ids},existing)[0].action,'registry');
+  existing['rb-liquid-ether'].live={mode:'native'};
   assert.equal(plan({ids},existing)[0].action,'keep');
   assert.equal(plan({recovery:true}).length,77);
 });

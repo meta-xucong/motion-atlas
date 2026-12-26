@@ -2,6 +2,7 @@
 body{background:#fbfaf9;color:#16161a;font:16px/1.5 system-ui,sans-serif}
 main{display:flex;align-items:center;justify-content:center;padding:26px;isolation:isolate}
 main.bits{padding:0;color:#faf8ff;background:#13121a;font-size:52px;font-weight:bold;text-align:center}
+main[data-id="rb-liquid-ether"] :is(.liquid-ether,.liquid-ether__canvas){touch-action:none}
 main.symbol{padding:0;color:#292633;background:#f7f6f4}
 main[data-id*="background"]{padding:0;position:relative}
 main[data-id^="recharts-"]{display:block}

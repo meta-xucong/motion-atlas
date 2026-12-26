@@ -16,6 +16,8 @@
 
 独立工作台启动后会自动识别本机 Codex CLI 的新会话模型，启用常驻、预热和流式访谈。安装时无需询问模型 ID，也不要创建或覆盖 `.local-motion/grill-service.json`。保留用户已有设置。查看本机 `/api/status` 的 `codex.grill` 核实模型与预热状态。预热只创建空会话，无需为了检测而发送问题。若无法启用，按 README 说明报告兼容模式或 CLI 问题。
 
+普通部署还会自动处理 Hyperspeed、Liquid Ether、Halo Toast 和 Progress 的自动播放和本机试用入口。单独复验可用 `npm run audit:local -- --ids rb-hyperspeed,rb-liquid-ether,cu-halo-toast,shadcn-progress`。按 docs/local-previews.md 分别核对播放、交互和切回实录，勿用播放成功代替组件验收。保留旧官网原片和用户定制组件。
+
 ## 修改项目
 
 更新 resources.json、resource-search.mjs、design-tools.mjs 或 design-engine.mjs 后运行 npm run sync:skill。运行 npm test。设计工具目录用于选型，按目标项目需要检查和配置依赖。公共仓库中的预览须保持原创实现，第三方许可见 NOTICE.md。

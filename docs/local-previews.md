@@ -51,6 +51,28 @@ npm start -- --no-sync
 - 组件演示可以使用项目自带配图。静态样式单独归入静态参考。切换主题、滚动文档不计为组件自身的动效。
 - 复验会挂载本机播放器，检查自动播放、解码、多帧像素变化和重复画面。并发加载出错的案例会单独重新挂载并执行同样的检查。相同指纹可提示重复，检查结果无法证明所有画面都与官网完全一致。
 
+## 四项自动播放与交互验收
+
+首次使用或从旧版更新后，正常启动独立工作台就会处理以下四项。全量部署在首批 77 项后单独构建这四项，原来的 `--recovery` 和 `--interactive` 仍分别只处理 77 项和 51 项。打开卡片，点「试用组件」操作，再点「播放实录」返回。可在「使用指南 → 官网预览」查看进度。
+
+| 案例 | 自动播放 | 本机操作与验收 |
+| --- | --- | --- |
+| [Hyperspeed](http://127.0.0.1:4174/?case=rb-hyperspeed) | 优先使用经校验的 React Bits 视频 | 按住加速，松开后光轨拉伸量回落 |
+| [Liquid Ether](http://127.0.0.1:4174/?case=rb-liquid-ether) | 优先使用经校验的 React Bits 视频 | 移动指针或连续滑动搅动流体，滑动不会被页面滚动打断 |
+| [Halo Toast](http://127.0.0.1:4174/?case=cu-halo-toast) | 录制官方组件弹出通知的过程 | 点 Push toast，看到 Project saved 通知 |
+| [Progress](http://127.0.0.1:4174/?case=shadcn-progress) | 保留有效的旧实录，缺少时录制官方示例 | 从 13% 前进到 66%，可点重播 |
+
+安装器只为能确认来源的旧版视频预览增加入口。已配对的手工预览和定制组件保持原样。旧版 Halo Toast 可能没有拍到通知，原文件保留，本机改播新实录。官方视频不可用或画面未通过时尝试录制已校验的官方组件。无法取得组件、缺少 WebGL 或验收失败时保留已有预览或原创示意，问题记入 `review`，可重试。公开仓库中不含这些第三方组件和录制文件。
+
+如需单独修复或复验，先暂停后台任务或停止工作台。在仓库目录运行下列命令。只复验时执行第二条即可。
+
+```sh
+npm run setup:local -- --ids rb-hyperspeed,rb-liquid-ether,cu-halo-toast,shadcn-progress
+npm run audit:local -- --ids rb-hyperspeed,rb-liquid-ether,cu-halo-toast,shadcn-progress
+```
+
+普通新装通过后，`.local-motion/sync/audit.json` 中四项应均为 `verified`。`changed` 记录播放画面的变化，`liveChanged` 和 `interaction` 记录独立运行组件的变化和实际操作结果。视频能播放但组件无响应时不会通过。上述命令遇到待复查项会返回非零退出码。
+
 ## 试用 51 项本机组件
 
 普通启动会自动处理这 51 项。单独升级时，保留已有的 `.local-motion/`，暂停后台补齐，再依次执行表中的两条 `--interactive` 命令。可用 `--sources` 或 `--ids` 进一步限制范围。原来的 `--recovery` 仍只选中 77 项。
