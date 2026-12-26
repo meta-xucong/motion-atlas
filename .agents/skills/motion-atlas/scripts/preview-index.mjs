@@ -17,6 +17,9 @@ export function defaultModes(legacy,spec){
   }
   return modes;
 }
+export function obsoleteRecording(id,row){
+  return id.startsWith('motion-sections-')&&row?.mode==='reel'&&!row.officialVideo;
+}
 export async function previewIndex(root){
   if(process.env.NODE_TEST_CONTEXT)return {};
   const base=path.join(root,'.local-motion');
@@ -27,7 +30,8 @@ export async function previewIndex(root){
   }
   for(const id of classic?.ids||[])modes[id]||='local';
   for(const [id,row] of Object.entries(synced||{})){
-    if((!modes[id]||row?.preferRecording)&&['native','adapted','reel','reference'].includes(row?.mode)&&/^p-[a-z0-9_-]+\.(html|jpg|webm)$/.test(row.file)){
+    if(obsoleteRecording(id,row))continue;
+    if((!modes[id]||row?.preferRecording)&&['native','adapted','reel','reference'].includes(row?.mode)&&/^p-[a-z0-9_-]+\.(html|jpg|webm|mp4)$/.test(row.file)){
       modes[id]=row.mode;
       if(row.note)modes.notes[id]=row.note;
       if(row.live?.mode==='native')modes.interactive[id]=true;

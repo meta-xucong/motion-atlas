@@ -37,8 +37,25 @@ function recoveryAction(id){
 export const recoveryPages=new Set(['magic-android','magic-iphone','magic-avatar-circles','magic-code-comparison']);
 // Keep --recovery scoped to the original 77 cases as new gestures are added.
 export const isRecovery=id=>Boolean(recoveryAction(id)||recoveryPages.has(id));
-// A verified recording works on clients lacking floating-point WebGL textures.
-export const actionFor=id=>id==='rb-liquid-ether'?'sweep':recoveryAction(id);
+// These need a longer observation window, a precise hover target or a
+// high-resolution recording. Keep the original recovery group stable.
+const extra=new Map([
+  ['rb-liquid-ether','sweep'],['au-icon-lucide-headphones','pulse'],['ac-moving-line','wheel'],
+  ['ac-labs-fey-cards','sweep'],['ac-labs-gooey-dropdown','menu'],
+  ['ac-labs-interface-crafts-cards','menu'],['ac-labs-svg-path-morphing','play'],
+  ['ac-labs-gta-vi-poster','enter'],['ac-labs-wispr-flow-text-animation','replay'],
+  ['shadcn-toast','menu'],['shadcn-skeleton','automatic'],['shadcn-progress','enter'],
+  ['cu-security-checkpoint','enter'],['cu-stripe-bg-guides','automatic'],['cu-halo-toast','menu'],
+  ['au-primitives-radix-ui-navigation-menu','menu'],
+  ['au-primitives-base-ui-preview-link-card','preview-link'],
+  ['au-primitives-radix-ui-preview-link-card','preview-link'],
+  ['au-primitives-react-aria-preview-link-card','preview-link'],
+  ['au-primitives-react-aria-switch','switch'],
+  ['au-primitives-animate-ui-highlight-text','replay'],
+  ['magic-animated-grid-pattern','automatic'],['magic-warp-background','automatic'],
+  ['tailwind-transition-colors','automatic'],['tailwind-transition-opacity','automatic']
+]);
+export const actionFor=id=>extra.get(id)||recoveryAction(id);
 // Crop around small controls before scaling. Never substitute a different animation.
 export function framing(id,size){
   const [width,height]=size;
@@ -83,6 +100,7 @@ export async function perform(frame,page,action,size){
     }
     const selectors={pagination:'a',radio:'[role=radio],main label',menu:'button',navigation:'button',highlight:'button',replay:'button',
     'toggle-group':'button',slider:'[data-slot=slider-thumb]',switch:'[role=switch]',dock:'[role=toolbar] a, main a, main button',slide:'[data-slot=sliding-text], main .cursor-pointer',context:'[role=button], main > div'};
+    if(action==='preview-link')return find('p .underline').map(el=>coords(el)).filter(center);
     return selectors[action]?find(selectors[action]).map(el=>coords(el)).filter(center):[];
   },action);
   const go=(point,click=false)=>{if(!point)throw Error('找不到交互目标 '+action);return click?mouse.click(...point):mouse.move(...point)};
@@ -106,6 +124,18 @@ export async function perform(frame,page,action,size){
       if(i===14||i===30)await mouse.move(2,2);
     }
     if(action==='replay'&&two)await go(targets.at(-1),true);
+    if(action==='play'&&i===3){
+      const play=frame.locator('button[aria-label="Play"]');
+      if(await play.count())await play.click({timeout:1300});
+    }
+    if(action==='preview-link'){
+      // React Aria checks the current input modality on pointer entry.
+      if(i===1)await mouse.move(42,54,{steps:3});
+      if(i===3)await go(targets[0]);
+      if(i===22&&!await frame.locator('img').evaluateAll(imgs=>imgs.some(img=>img.naturalWidth>0&&img.getBoundingClientRect().width>30)))
+        throw Error('链接预览未弹出或配图未载入');
+      if(i===27)await mouse.move(2,2);
+    }
     if(action==='navigation'&&two)await go(targets[i===4?1:2],true);
     if(action==='highlight'&&[4,14,23].includes(i))await go(targets[i===4?1:i===14?2:0],true);
     if(action==='wheel'&&i>=3&&i<=30){await mouse.move(cx,cy);await mouse.wheel(0,(i<18?1:-1)*Math.round(h*.096))}

@@ -10,11 +10,28 @@ export const tools=path.join(work,'tools');
 export const load=createRequire(path.join(tools,'package.json'));
 export const mkdir=dir=>fs.mkdirSync(dir,{recursive:true});
 export const has=file=>{try{return fs.lstatSync(file).isFile()&&fs.statSync(file).size>0}catch{return false}};
+// A Windows reader or indexer can temporarily deny replacement. Keep the
+// previous checkpoint intact and retry only the atomic rename in this worker.
+function replaceFile(tmp,file){
+  for(let attempt=0;;attempt++){
+    try{return fs.renameSync(tmp,file)}
+    catch(error){
+      if(attempt>=6||!['EPERM','EACCES','EBUSY'].includes(error.code))throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,25*2**attempt);
+    }
+  }
+}
 export function put(file,body){
   mkdir(path.dirname(file));
   const tmp=file+'.'+randomUUID()+'.tmp';
-  fs.writeFileSync(tmp,body,{flag:'wx'});
-  fs.renameSync(tmp,file);
+  const fd=fs.openSync(tmp,'wx');
+  try{
+    try{fs.writeFileSync(fd,body)}finally{fs.closeSync(fd)}
+    replaceFile(tmp,file);
+  }catch(error){
+    try{fs.unlinkSync(tmp)}catch{}
+    throw error;
+  }
 }
 export const save=(file,data)=>put(file,JSON.stringify(data,null,2)+'\n');
 export const json=(file,fallback={})=>fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):fallback;
@@ -66,7 +83,7 @@ export function installed(index,dir=local){
     result[id]={protected:true,mode:result[id]?.preferRecording&&result[id].intact?result[id].mode:mode};
   return result;
 }
-export const validFile=file=>typeof file==='string'&&/^p-[a-z0-9_-]+\.(html|js|css|jpg|webm)$/i.test(file);
+export const validFile=file=>typeof file==='string'&&/^p-[a-z0-9_-]+\.(html|js|css|jpg|webm|mp4)$/i.test(file);
 export function storeAsset(body,ext){
   const name='p-'+hash(body).slice(0,32)+'.'+ext;
   if(!has(path.join(assets,name))||hash(fs.readFileSync(path.join(assets,name)))!==hash(body))put(path.join(assets,name),body);

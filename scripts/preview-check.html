@@ -46,7 +46,7 @@
 <script type="module">
 import {referenceLabels} from '/resource-search.mjs';
 import {previewCatalog,mountPreviews,disposePreviews,getPreviewMode,recoveredIds} from '/assets/preview.js';
-import {frameProblem,canvasBackgrounds,sampleCanvas,blankBackground,visiblyChanged} from '/assets/preview-health.js';
+import {frameProblem,canvasBackgrounds,sampleCanvas,blankBackground,visiblyChanged,checkVideoPixels} from '/assets/preview-health.js';
 const $=id=>document.getElementById(id);
 const all=(await (await fetch('/resources.json')).json()).items;
 for(const item of all)previewCatalog.set(item.id,item);
@@ -206,17 +206,22 @@ async function run(localMode){
       const hosts=[...cases.querySelectorAll('[data-preview]')];
       for(let poll=0;poll<32 && running && hosts.some(el=>!el.dataset.mode||el.dataset.mode==='loading');poll++)await delay(230);
       const samples=hosts.map(()=>[]);
+      const playback=hosts.map(host=>{
+        const v=host.shadowRoot?.querySelector('video');
+        return v?.getVideoPlaybackQuality?.().totalVideoFrames??v?.currentTime;
+      });
       const capture=async()=>{
         await frame();
         hosts.forEach((host,i)=>{const value=sample(host);if(value)samples[i].push(value)});
       };
       await capture();
       const unchanged=group=>!group.some(v=>visiblyChanged(group[0],v));
+      const needsSample=(values,i)=>(!localMode||hosts[i].dataset.mode==='local'||movies.has(hosts[i].dataset.mode))&&unchanged(values);
       if(!reduced&&hosts.some(el=>!localMode||el.dataset.mode==='local'||movies.has(el.dataset.mode))){
         await delay(localMode?650:280);await capture();
-        if(samples.some(unchanged)&&running){
+        if(samples.some(needsSample)&&running){
           if(localMode){
-            for(let k=0;k<6&&running&&samples.some(unchanged);k++){await delay(380);await capture()}
+            for(let k=0;k<6&&running&&samples.some(needsSample);k++){await delay(380);await capture()}
           }else{
             await delay(650);await capture();
             if(samples.some(unchanged)&&running){await delay(700);await capture()}
@@ -233,8 +238,23 @@ async function run(localMode){
         else if(!localMode && group.length && group.every(v=>v.contrast<52))report(host.dataset.preview,'画布缺少对比度');
         else if(localMode&&movies.has(host.dataset.mode)){
           const v=host.shadowRoot.querySelector('video');
-          if(!reduced&&(!v||!v.currentTime||group.length<2||unchanged(group)))manual(host.dataset.preview);
-          else if(group.length&&group.every(s=>s.contrast<16))report(host.dataset.preview,'视频画面过于接近纯色');
+          const blank=group.length&&group.every(s=>s.contrast<16);
+          // A decoded first frame can precede automatic playback. Give a
+          // busy decoder time, without calling play() or changing its clock.
+          const advanced=()=>{
+            const progress=v?.getVideoPlaybackQuality?.().totalVideoFrames??v?.currentTime;
+            return v&&!v.paused&&v.readyState>=2&&v.currentTime>0&&progress>0&&progress!==playback[index];
+          };
+          if(!reduced)for(let n=0;n<12&&running&&!advanced()&&!v?.error;n++)await delay(250);
+          if(!reduced&&!advanced()){
+            report(host.dataset.preview,'未检测到自动播放');
+          }else if(!reduced&&(group.length<2||unchanged(group)||blank)){
+            // A low-resolution sample can miss small details. Recheck the
+            // actual video pixels without counting a seek as playback.
+            const [pixels]=await checkVideoPixels([],[host]);
+            if(!pixels||pixels.range<=26)report(host.dataset.preview,'无法验证视频画面或对比度过低');
+            else if(pixels.hits<2)manual(host.dataset.preview);
+          }else if(blank)report(host.dataset.preview,'视频画面过于接近纯色');
         }else if(localMode&&host.dataset.mode!=='local')separate++;
         else if(!reduced && unchanged(group))manual(host.dataset.preview);
         count++;

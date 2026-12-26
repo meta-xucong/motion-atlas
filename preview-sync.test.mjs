@@ -10,6 +10,94 @@ import {permitted,selector,crop,inFrame,captureProxy} from './scripts/preview-sy
 import {signature,measure} from './scripts/preview-sync/verify.mjs';
 import {actionFor,framing} from './scripts/preview-sync/gestures.mjs';
 import {difference} from './scripts/preview-sync/record.mjs';
+import {moduleBody} from './scripts/preview-sync/native.mjs';
+import {bitsMap,motionMap,webm,officialClip,isPublicTrailer,movieRange} from './scripts/preview-sync/media.mjs';
+import {siteAction,useGraphics} from './scripts/preview-sync/site-actions.mjs';
+
+test('registry previews are pinned and require a real action, while static designs stay separate',()=>{
+  for(const id of ['ac-labs-fey-cards','ac-moving-line','cu-halo-toast','cu-stripe-bg-guides','cu-security-checkpoint','shadcn-skeleton','shadcn-toast','shadcn-progress']){
+    const r=recipe(items.find(x=>x.id===id));
+    assert.equal(r.kind,'registry');
+    assert.ok(actionFor(id),id);
+    for(const digest of r.entry.slice(1))assert.match(digest,/^[a-f0-9]{64}$/);
+  }
+  for(const id of ['cu-gradient-heading','cu-dither-image','cu-hero-static-radial-gradient','shadcn-typography','ac-block-modern-hero-with-gradients']){
+    assert.equal(recipe(items.find(x=>x.id===id)).static,true);
+    assert.equal(actionFor(id),undefined);
+  }
+});
+
+test('background media requests bound long transfers and preserve seek offsets',()=>{
+  assert.deepEqual(movieRange('bytes=0-'),[0,524287]);
+  assert.deepEqual(movieRange('bytes=21040000-'),[21040000,21093316]);
+  assert.deepEqual(movieRange('bytes=77-124'),[77,124]);
+  for(const r of ['bytes=0-22,50-80','bytes=24-4','bytes=-10','bytes=21093317-','bytes=123456789123456789-','bad'])assert.equal(movieRange(r),undefined);
+});
+test('only exact, unique official demo paths and framework-specific clips can match',async()=>{
+  const line=(slug,movie)=>"videoUrl: '/assets/video/"+movie+".webm', docsUrl: 'https://reactbits.dev/animations/"+slug+"'";
+  const first=line('alpha','a');
+  assert.equal(bitsMap(first).get('/animations/alpha'),'/assets/video/a.webm');
+  assert.throws(()=>bitsMap(first+'\n'+line('beta','a')));
+  assert.equal(bitsMap(line('bad','../../elsewhere')).size,0);
+  assert.equal(webm(Buffer.from('<html>')),false);
+  const url='https://images.motion.dev/examples/stage/js/hover/v-abc123/thumb.mp4';
+  const index=motionMap(JSON.stringify([url,url.replace('/js/','/react/'),url.replace('.dev/','.dev.invalid/')]));
+  assert.equal(index.size,2);
+  assert.equal(index.get('js/hover'),url);
+  const alternate=url.replace('stage/','previews/').replace('thumb.mp4','preview.mp4');
+  assert.equal(motionMap(JSON.stringify([alternate])).get('js/hover'),alternate);
+  assert.equal(motionMap(JSON.stringify([url.replace('thumb.mp4','preview.mp4')])).size,0);
+  assert.equal(motionMap(JSON.stringify([url,url.replace('abc123','def456')])).get('js/hover'),null);
+  const rows=plan({sources:new Set(['motion'])}).filter(r=>r.item.series==='examples');
+  for(const {item,rule} of rows)assert.equal(rule.view,'https://examples.motion.dev/'+item.url.split('/').at(-1).replace('-','/')+'?chrome=hidden');
+  assert.equal(await officialClip({item:{sourceId:'motion',referenceKind:'restricted'},rule:{kind:'page'}},{}),undefined);
+  assert(validFile('p-123456.mp4'));
+  assert(!validFile('../p-123456.mp4'));
+});
+test('public trailer matching excludes restricted, signed, wrong-host and unrelated examples',()=>{
+  const item=items.find(i=>i.id==='motion-sections-bento-staggered');
+  const url='https://images.motion.dev/ui/sections/v-012abc/bento-staggered.mp4';
+  assert(isPublicTrailer(url,item));
+  assert(!isPublicTrailer(url,{...item,referenceKind:'restricted'}));
+  for(const invalid of [url+'?signature=test',url.replace('images.','assets.'),url.replace('bento','hero')])
+    assert(!isPublicTrailer(invalid,item));
+  assert.equal(siteAction('ac-sidebar'),'sidebar');
+  assert.equal(siteAction('dnd-draggable-popup-example'),'drag-popup');
+  assert.equal(selector({id:'dnd-draggable-modifiers-snap-modifier-example',sourceId:'dnd'},''),'body');
+  assert.equal(selector({id:'dnd-draggable-popup-example',sourceId:'dnd'},''),'#storybook-root');
+  assert.equal(siteAction('ac-block-premium-auth-split'),'fields');
+  assert.equal(siteAction('unlisted'),undefined);
+  assert(useGraphics('ac-raindrop-shader'));
+  const labs=plan({}).filter(r=>r.item.series==='labs');
+  assert.equal(labs.length,6);
+  for(const row of labs){
+    assert.equal(row.action,'registry');
+    assert.match(row.rule.entry[1],/^[\da-f]{64}$/);
+  }
+});
+
+test('a short Windows file lock cannot discard a checkpoint or leave a temporary file',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-save-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'background.json');
+  save(file,{done:3});
+  const rename=fs.renameSync;
+  let attempts=0;
+  t.mock.method(fs,'renameSync',(from,to)=>{
+    assert.equal(to,file);
+    assert.equal(JSON.parse(fs.readFileSync(file)).done,3);
+    if(!attempts++)throw Object.assign(Error('busy'),{code:'EPERM'});
+    return rename(from,to);
+  });
+  save(file,{done:6});
+  assert.equal(attempts,2);
+  assert.equal(JSON.parse(fs.readFileSync(file)).done,6);
+  t.mock.restoreAll();
+  t.mock.method(fs,'renameSync',()=>{throw Object.assign(Error('no space'),{code:'ENOSPC'})});
+  assert.throws(()=>save(file,{done:9}),{code:'ENOSPC'});
+  assert.equal(JSON.parse(fs.readFileSync(file)).done,6);
+  assert.deepEqual(fs.readdirSync(dir),['background.json']);
+});
 
 test('the public demo browser respects HTTPS proxy settings without copying login details',()=>{
   assert.equal(captureProxy({}),undefined);
@@ -59,6 +147,8 @@ test('recovery uses explicit actions and actual demo variants, keeping static av
   assert.equal(actionFor('au-primitives-base-ui-slider'),'slider');
   assert.equal(actionFor('au-primitives-react-aria-context-menu'),'context');
   assert.equal(actionFor('magic-cool-mode'),'particles');
+  assert.equal(actionFor('au-icon-lucide-headphones'),'pulse');
+  assert.equal(actionFor('au-primitives-react-aria-preview-link-card'),'preview-link');
   assert.equal(actionFor('rb-nonexistent'),undefined);
   assert.equal(rows.get('magic-avatar-circles').rule.static,true);
   for(const id of ['magic-android','magic-iphone','magic-code-comparison'])assert.equal(rows.get(id).action,'page');
@@ -131,6 +221,12 @@ test('resume checks private asset integrity, nested chunks, missing styles and l
   write(name,html);write('p-entry-MAIN.js','import("./p-chunk-LAZY.js")');
   assert(!installed(entry,dir).one.intact);
   write('p-style.css','body{}');assert(!installed(entry,dir).one.intact);
+  write('p-chunk-LAZY.js','');
+  assert(!installed(entry,dir).one.intact);
+  write('p-chunk-LAZY.js',moduleBody('p-chunk-LAZY.js',new Uint8Array(0)));
+  assert(installed(entry,dir).one.intact);
+  assert.equal(moduleBody('p-entry-MAIN.js',''),'');
+  assert.equal(moduleBody('p-chunk-LAZY.js','export default 1'),'export default 1');
   write('p-chunk-LAZY.js','export default 1');
   assert(installed(entry,dir).one.intact);
   const film='p-'+hash('clip').slice(0,32)+'.webm';

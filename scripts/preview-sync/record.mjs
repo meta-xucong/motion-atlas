@@ -64,6 +64,8 @@ export async function recordComponent(row,record,{browser,encoder},base,inspect)
     await command(encoder,['-loglevel','error','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0',
       '-an','-threads','2','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v',encoder.includes('ffmpeg-1011')?'libvpx':'libvpx-vp9',
       '-b:v','2100k','-deadline','realtime','-cpu-used','5','-pix_fmt','yuv420p',tmp],{input:Buffer.concat(frames),timeout:30000});
-    return {mode:'adapted',file:storeAsset(fs.readFileSync(tmp),'webm'),evidence,live:record};
+    const ownArt=/-preview-link-card$|^ac-labs-(fey-cards|gta-vi-poster)$/.test(id);
+    return {mode:'adapted',file:storeAsset(fs.readFileSync(tmp),'webm'),evidence,live:record,
+      ...(ownArt?{note:'官方组件实录 · 使用本机示例配图'}:{})};
   }finally{clearTimeout(timer);await close();if(fs.existsSync(tmp))fs.unlinkSync(tmp)}
 }

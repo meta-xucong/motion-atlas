@@ -21,7 +21,12 @@ test('audit covers both original cohorts exactly once, with the documentation en
   assert.equal(rows.filter(r=>r.engine==='WebGL').length,39);
   assert.equal(rows.filter(r=>r.engine==='WebGPU').length,11);
   const measured=items.filter(x=>index[x.id]?.measure);
-  assert.deepEqual(levels.map(level=>measured.filter(x=>materialProfile(x).level===level).length),[80,158,73]);
+  // Preserve the original video measurements. Four current galleries now
+  // provide static examples and should not appear in motion recommendations.
+  const stills=['cu-dither-image','cu-gradient-heading','cu-hero-static-radial-gradient','shadcn-typography'];
+  assert.deepEqual(measured.filter(x=>x.referenceKind).map(x=>x.id).sort(),stills);
+  assert.deepEqual(levels.map(level=>measured.filter(x=>materialProfile({...x,referenceKind:undefined}).level===level).length),[80,158,73]);
+  assert.deepEqual(levels.map(level=>measured.filter(x=>materialProfile(x).level===level).length),[79,158,70]);
   assert.deepEqual(await read('.agents/skills/motion-atlas/scripts/motion-review.json'),index);
   for(const [id,r] of Object.entries(index)){
     const x=item(id);
@@ -42,8 +47,12 @@ test('audit covers both original cohorts exactly once, with the documentation en
       assert.equal(m.webgl,r.engine==='WebGL',id);
     }
     if(r.measure){
-      assert.ok(!x.referenceKind&&!x.guide,id);
-      assert.ok(levels.includes(m.level),id);
+      assert.ok(!x.guide,id);
+      if(stills.includes(id)){
+        assert.equal(x.referenceKind,'static',id);
+        assert.equal(m.level,'参考',id);
+        assert.equal(r.measure,'movie',id);
+      }else assert.ok(!x.referenceKind&&levels.includes(m.level),id);
       assert.ok(['live','action','movie','scroll'].includes(r.measure),id);
       assert.ok(Number.isInteger(r.frames)&&r.frames>=2,id);
       assert.ok(r.area>=0&&r.area<=100&&(r.area>0||r.subtle>0),id);

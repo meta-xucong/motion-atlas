@@ -30,4 +30,9 @@ main[data-id="magic-scroll-progress"]{min-height:280vh}
 main[data-id="magic-scroll-progress"]>div{position:sticky;top:25vh;text-align:center}
 main[data-id="magic-scroll-progress"]>div>div:first-child{height:8px}
 .atlas-sample-card{padding:20px 32px}
+html:has(main[data-id="ac-moving-line"]){overflow-y:auto;scrollbar-width:none}
+body:has(main[data-id="ac-moving-line"]),main[data-id="ac-moving-line"]{display:block;height:auto;overflow:visible;background:#10141e;--blue-500:#67a6ff}
+main[data-id="ac-moving-line"] svg{overflow:visible}
+main[data-id^="ac-labs-"]{padding:0;isolation:isolate}
+main[data-id="shadcn-skeleton"]{--color-muted:#adb5c4;--color-accent:#adb5c4;--color-primary:#718096}
 button{cursor:pointer}canvas{max-width:100%}img{object-fit:cover}

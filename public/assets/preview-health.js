@@ -92,3 +92,47 @@ export function blankBackground(id,samples){
   if(!frames.length)return false;
   return frames.every(s=>s.contrast<22 || s.high<66 || (id==='rb-floating-lines'&&s.visible<.012));
 }
+
+// The card grid can miss a one-pixel stroke or a fast entry animation. Compare
+// decoded RGB pixels in the player before scaling, without its buttons or labels.
+export async function checkVideoPixels(peaks,hosts=document.querySelectorAll('[data-preview]')){
+  return Promise.all([...hosts].map(async (host,i)=>{
+    const video=host.shadowRoot?.querySelector('video');
+    if(!video||!video.videoWidth||!Number.isFinite(video.duration)||video.videoWidth*video.videoHeight>4000000)return null;
+    const canvas=document.createElement('canvas');
+    canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const oldTime=video.currentTime,playing=!video.paused;
+    video.pause();
+    const seek=time=>new Promise(done=>{
+      const ready=()=>{clearTimeout(timeout);video.removeEventListener('seeked',ready);done(!video.seeking)};
+      const timeout=setTimeout(ready,1250);
+      video.addEventListener('seeked',ready);video.currentTime=time;
+    });
+    try{
+      let first,changed=0,hits=0,range=0;
+      const digest=[];
+      const times=new Set([0,.07,.15,.24,.36,.52,.68,.84,.94]);
+      if(peaks[i]>0&&peaks[i]<1)times.add(peaks[i]);
+      for(const time of times){
+        if(!await seek(video.duration*time))continue;
+        ctx.drawImage(video,0,0);
+        const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+        digest.push(...new Uint8Array(await crypto.subtle.digest('SHA-256',pixels)));
+        let delta=0,min=255,max=0,minR=255,maxR=0,minG=255,maxG=0,minB=255,maxB=0;
+        for(let p=0;p<pixels.length;p+=4){
+          const r=pixels[p],g=pixels[p+1],b=pixels[p+2],v=.3*r+.55*g+.15*b;
+          min=Math.min(min,v);max=Math.max(max,v);
+          minR=Math.min(minR,r);maxR=Math.max(maxR,r);
+          minG=Math.min(minG,g);maxG=Math.max(maxG,g);
+          minB=Math.min(minB,b);maxB=Math.max(maxB,b);
+          if(first&&Math.max(Math.abs(r-first[p]),Math.abs(g-first[p+1]),Math.abs(b-first[p+2]))>=22)delta++;
+        }
+        first??=pixels;range=Math.max(range,max-min,maxR-minR,maxG-minG,maxB-minB);changed=Math.max(changed,delta);
+        if(delta>=32)hits++;
+      }
+      return {changed,hits,range,digest};
+    }catch{return null}
+    finally{video.currentTime=oldTime;if(playing)await video.play().catch(()=>{})}
+  }));
+}

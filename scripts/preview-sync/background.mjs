@@ -71,7 +71,7 @@ export function createPreviewSync({env=process.env,launch=fork,delay=1200}={}){
         if(worker===child&&info.state!=='queued'&&!paused&&!stopped&&data?.type==='preview-progress')info=data.status;
       });
       worker.on('error',()=>{}); // A failed launch also emits close.
-      worker.once('close',()=>{
+      const released=()=>{
         if(worker!==child)return;
         // Resume requested while the old worker was still relinquishing its lock.
         if(!paused&&!stopped&&info.state==='queued'){
@@ -79,7 +79,14 @@ export function createPreviewSync({env=process.env,launch=fork,delay=1200}={}){
           return schedule('queued',0);
         }
         ended();
+      };
+      // After the parent disconnects IPC on Windows, the child can exit
+      // without a timely close event. It no longer owns the lock at exit.
+      // For a normal finish, let the last progress messages drain first.
+      worker.once('exit',()=>{
+        if(paused||stopped||info.state==='queued')released();
       });
+      worker.once('close',released);
     }catch{ended()}
   }
   function enable(){

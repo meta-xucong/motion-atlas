@@ -51,7 +51,12 @@ async function main(){
   if(options.help){console.log(help.join('\n'));return}
   if(!options['dry-run'])lock();
   const index=json(indexFile);
-  const rows=plan(options,installed(index));
+  // A targeted check must not hash thousands of unrelated recordings. Keep
+  // the complete index for duplicate detection and the next checkpoint.
+  const scoped=options.ids||options.sources||options.recovery;
+  const selected=scoped?new Set(plan({...options,limit:undefined}).map(r=>r.item.id)):null;
+  const checked=selected?Object.fromEntries(Object.entries(index).filter(([id])=>selected.has(id))):index;
+  const rows=plan(options,installed(checked));
   const counts=countBy(rows,r=>r.action);
   console.log('目录范围 '+rows.length+' 项',counts);
   if(options['dry-run']){
@@ -110,7 +115,10 @@ async function main(){
       const {id}=row.item;
       const owner=signatureOwners.get(fingerprint);
       const missingRecording=options.audit&&options.recovery&&!row.previous?.protected&&actionFor(id)&&row.previous?.mode!=='adapted';
-      const failure=problem||(missingRecording?'缺少组件实录':owner&&owner!==id?'画面疑似重复 '+owner:'');
+      const promo=options.audit&&row.item.sourceId==='motion'&&row.item.series==='sections'&&
+        !row.previous?.protected&&!row.previous?.officialVideo;
+      const failure=promo?'旧版页面实录包含订阅提示，需重新获取公开预告片':
+        problem||(missingRecording?'缺少组件实录':owner&&owner!==id?'画面疑似重复 '+owner:'');
       if(failure){
         if(options.audit&&index[id]&&!row.previous?.protected)index[id].retry=true;
         if(allowCapture)issue(row,failure);
@@ -185,6 +193,16 @@ async function main(){
         catch(error){set(row,'review',message(error),{componentIssue:reasons.get(row.item.id)})}
       });
       await accept(group,false);
+      // The official video can be unavailable to this browser or have no
+      // observable motion. Try the real demo and run the same checks again.
+      for(const {row,record} of group){
+        if(!record.officialVideo||row.item.series==='sections'||report.entries[row.item.id]?.status!=='review')continue;
+        reasons.set(row.item.id,report.entries[row.item.id].reason);
+        try{
+          const recorded=await capture(row,runtime,{...options,recordOnly:true});
+          await accept([{row,record:recorded}],false);
+        }catch(error){set(row,'review',message(error),{componentIssue:reasons.get(row.item.id)})}
+      }
       checkpoint();
     }
   };
@@ -211,7 +229,7 @@ async function main(){
   }finally{
     clearInterval(progress);
     await check?.close();
-    await runtime?.browser.close();
+    await runtime?.close();
   }
 }
 main().catch(e=>{

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {hash,work} from './plan.mjs';
 import {command,has,load,tools} from './storage.mjs';
+import {difference} from './record.mjs';
 
 export async function browserTools(capture){
   // Do not prune other Playwright installations when preparing a new runtime.
@@ -29,7 +30,22 @@ export async function browserTools(capture){
   if(capture&&!ffmpeg()){
     try{await command(process.execPath,[cli,'install','ffmpeg'])}catch{console.warn('FFmpeg 不可用，实录会单列缺口。')}
   }
-  return {browser,encoder:ffmpeg()};
+  // Some headless shells expose navigator.gpu but have no hardware adapter.
+  // Use a separate, disposable browser for the affected public demos only.
+  let accelerated;
+  async function gpuBrowser(){
+    if(process.env.ATLAS_CHROMIUM||!capture)return browser;
+    for(const channel of process.platform==='win32'?['msedge','chrome']:['chrome']){
+      try{return await pw.chromium.launch({channel,headless:true,args:['--autoplay-policy=no-user-gesture-required']})}
+      catch{}
+    }
+    return browser;
+  }
+  return {browser,encoder:ffmpeg(),graphics:()=>accelerated??=gpuBrowser(),
+    async close(){
+      if(accelerated&&await accelerated!==browser)await (await accelerated).close();
+      await browser.close();
+    }};
 }
 
 // Sample decoded pixels, not load events or running timers.
@@ -56,50 +72,8 @@ export function measure(frames){
     fingerprint:hash(Buffer.from(frames.flatMap(f=>f.pixels.map(p=>p>>4)))).slice(0,32)};
 }
 const tile={width:320,height:208};
-// The card grid can miss a one-pixel stroke or a fast entry animation. Compare
-// decoded RGB pixels in the player before scaling, without its buttons or labels.
-export async function checkVideoPixels(peaks){
-  return Promise.all([...document.querySelectorAll('[data-preview]')].map(async (host,i)=>{
-    const video=host.shadowRoot?.querySelector('video');
-    if(!video||!video.videoWidth||!Number.isFinite(video.duration)||video.videoWidth*video.videoHeight>4000000)return null;
-    const canvas=document.createElement('canvas');
-    canvas.width=video.videoWidth;canvas.height=video.videoHeight;
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    const oldTime=video.currentTime,playing=!video.paused;
-    video.pause();
-    const seek=time=>new Promise(done=>{
-      const ready=()=>{clearTimeout(timeout);video.removeEventListener('seeked',ready);done(!video.seeking)};
-      const timeout=setTimeout(ready,1250);
-      video.addEventListener('seeked',ready);video.currentTime=time;
-    });
-    try{
-      let first,changed=0,hits=0,range=0;
-      const digest=[];
-      const times=new Set([0,.07,.15,.24,.36,.52,.68,.84,.94]);
-      if(peaks[i]>0&&peaks[i]<1)times.add(peaks[i]);
-      for(const time of times){
-        if(!await seek(video.duration*time))continue;
-        ctx.drawImage(video,0,0);
-        const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-        digest.push(...new Uint8Array(await crypto.subtle.digest('SHA-256',pixels)));
-        let delta=0,min=255,max=0,minR=255,maxR=0,minG=255,maxG=0,minB=255,maxB=0;
-        for(let p=0;p<pixels.length;p+=4){
-          const r=pixels[p],g=pixels[p+1],b=pixels[p+2],v=.3*r+.55*g+.15*b;
-          min=Math.min(min,v);max=Math.max(max,v);
-          minR=Math.min(minR,r);maxR=Math.max(maxR,r);
-          minG=Math.min(minG,g);maxG=Math.max(maxG,g);
-          minB=Math.min(minB,b);maxB=Math.max(maxB,b);
-          if(first&&Math.max(Math.abs(r-first[p]),Math.abs(g-first[p+1]),Math.abs(b-first[p+2]))>=22)delta++;
-        }
-        first??=pixels;range=Math.max(range,max-min,maxR-minR,maxG-minG,maxB-minB);changed=Math.max(changed,delta);
-        if(delta>=32)hits++;
-      }
-      return {changed,hits,range,digest};
-    }catch{return null}
-    finally{video.currentTime=oldTime;if(playing)await video.play().catch(()=>{})}
-  }));
-}
 export async function inspector(browser){
+  const {checkVideoPixels}=await import('../../public/assets/preview-health.js');
   process.env.MOTION_CODEX_THREAD_ID='unbound';
   process.env.MOTION_DIAGNOSTICS='off';
   const {server,inspectionPreviews,previewPrefix}=await import('../../server.mjs');
@@ -108,9 +82,11 @@ export async function inspector(browser){
   const page=await browser.newPage({viewport:{width:960,height:624},reducedMotion:'no-preference'});
   page.setDefaultTimeout(12500);
   const jpeg=load('jpeg-js');
-  async function batch(group){
+  async function inspect(group){
     inspectionPreviews.clear();
     for(const {record,row} of group)if(record)inspectionPreviews.set(row.item.id,record);
+    const single=group.length===1&&(group[0].record||group[0].row.previous)?.mode==='native';
+    if(single)await page.mouse.move(955,620);
     await page.goto(url+'/preview-check',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('原创预览'));
     await page.evaluate(async entries=>{
@@ -127,11 +103,20 @@ export async function inspector(browser){
       mountPreviews(document.body);
     },group.map(x=>x.row.item));
     const frames=group.map(()=>[]);
+    const detailed=[];
     const sample=async()=>{
-      const snap=jpeg.decode(await page.screenshot({type:'jpeg',quality:82}),{useTArray:true});
+      const snap=jpeg.decode(await page.screenshot(single?
+        {type:'jpeg',quality:96,clip:{x:0,y:0,...tile}}:{type:'jpeg',quality:82}),{useTArray:true});
+      if(single)detailed.push(snap);
       frames.forEach((bucket,i)=>bucket.push(signature(snap,i%3*tile.width,Math.floor(i/3)*tile.height,tile.width,tile.height)));
     };
     await page.waitForFunction(()=>[...document.querySelectorAll('[data-preview]')].every(el=>el.dataset.mode&&el.dataset.mode!=='loading'),null,{timeout:9500}).catch(()=>{});
+    // In a full grid the last decoder can still be starting when the player
+    // reports its mode. Measure playback only after it has a decoded frame.
+    await page.waitForFunction(()=>[...document.querySelectorAll('[data-preview]')].every(el=>{
+      const video=el.shadowRoot?.querySelector('video');
+      return !video||video.error||video.readyState>=2&&video.videoWidth&&!video.paused;
+    }),null,{timeout:4000}).catch(()=>{});
     await sample();
     const states=()=>page.evaluate(()=>[...document.querySelectorAll('[data-preview]')].map(el=>{
       const video=el.shadowRoot?.querySelector('video');
@@ -142,6 +127,12 @@ export async function inspector(browser){
     await page.waitForTimeout(270);await sample();
     await page.waitForTimeout(510);await sample();
     const playing=await states();
+    // Utility toggles on a 1.4 s timer with a 500 ms transition. A click
+    // during that timer can cancel the shadow before it reaches full size.
+    if(group.some(({row},i)=>row.item.sourceId==='tailwind'&&!before[i].video)){
+      await page.waitForTimeout(1300);
+      await sample();
+    }
     const decoded=before.some(v=>v.video)?await page.evaluate(checkVideoPixels,group.map(({row,record})=>{
       const e=(record||row.previous)?.evidence;
       return e?.frames?e.peak/e.frames:0;
@@ -156,6 +147,11 @@ export async function inspector(browser){
       if(/click|spark|ripple/.test(row.item.id))await page.mouse.click(x+160,y+104);
       await page.waitForTimeout(115);
       await sample();
+      // A short hover sweep or a sparse grid can pass between the usual
+      // samples. Observe the transition before a click can interrupt it.
+      if(single)for(const ms of [90,140,180]){
+        await page.waitForTimeout(ms);await sample();
+      }
       if(!measure(frames[i]).moved){
         const frame=page.locator('[data-preview]').nth(i).frameLocator('iframe');
         const button=frame.locator(row.item.sourceId==='embla'?'button[aria-label="Next"]':
@@ -173,6 +169,14 @@ export async function inspector(browser){
       const v=current[i],m=measure(frames[i]);
       const mode=record?.mode||row.previous.mode;
       const video=decoded[i];
+      if(single&&m.visible&&!m.moved){
+        const changes=detailed.slice(1).map(image=>difference(detailed[0],image));
+        if(changes.filter(pixels=>pixels>=64).length>=2){
+          m.moved=true;
+          m.changed=Math.max(...changes);
+          m.fingerprint=hash(Buffer.concat(detailed.map(image=>Buffer.from(image.data)))).slice(0,32);
+        }
+      }
       if(video){
         m.visible=video.range>26;
         m.moved=video.hits>=2;
@@ -181,10 +185,19 @@ export async function inspector(browser){
       }
       const staticRef=row.rule.static||['reference','short','still'].includes(mode);
       const issue=(!v||v.mode!==mode&&!(v.mode==='adapted'&&mode==='native'))?'预览未挂载或已回退':
-        !v.valid||v.paused||v.video&&(playing[i].paused||playing[i].time===before[i].time||playing[i].decoded<=before[i].decoded)?'视频解码或自动播放失败':!m.visible?'画面空白或对比度过低':
+        !v.valid||v.paused||v.video&&(!video||playing[i].paused||playing[i].time===before[i].time||playing[i].decoded<=before[i].decoded)?'视频解码或自动播放失败':!m.visible?'画面空白或对比度过低':
         !staticRef&&!m.moved?'未检测到有效变化':'';
       return {row,record,issue,...m};
     });
+  }
+  async function batch(group){
+    const results=await inspect(group);
+    // Retry an isolated remount when multiple decoders or frames compete for
+    // resources. Every test, including autoplay and pixel checks, runs again.
+    if(group.length>1)for(let i=0;i<results.length;i++){
+      if(results[i].issue)[results[i]]=await inspect([group[i]]);
+    }
+    return results;
   }
   return {batch,base:url+previewPrefix,async close(){
     inspectionPreviews.clear();

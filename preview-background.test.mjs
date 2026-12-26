@@ -72,6 +72,27 @@ test('one installer owns the requested scope and never inherits a Codex conversa
   assert.equal(sync.control('resume'),false);
 });
 
+test('resume handles a disconnected worker that exits before or after the request and closes late',async t=>{
+  for(const first of ['exit','resume']){
+    const {sync,workers}=harness(t);
+    sync.enable();
+    await delay(15);
+    const old=workers[0];
+    old.progress('building');
+    assert.equal(sync.control('pause'),true);
+    if(first==='exit')old.emit('exit',0);
+    assert.equal(sync.control('resume'),true);
+    if(first==='resume')old.emit('exit',0);
+    await delay(15);
+    assert.equal(workers.length,2);
+    workers[1].progress('recording');
+    old.emit('close',0);
+    assert.equal(sync.status().state,'recording');
+    assert.equal(workers.length,2);
+    sync.close();
+  }
+});
+
 test('busy and failed jobs back off, low disk and review results wait for a retry',async t=>{
   for(const [state,next] of [['waiting','waiting'],['failed','retrying'],['low-space','low-space'],['partial','partial']]){
     const {sync,workers}=harness(t);

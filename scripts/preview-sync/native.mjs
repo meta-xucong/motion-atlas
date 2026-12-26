@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {build} from 'esbuild';
-import {work,here,root,assets} from './plan.mjs';
+import {work,here,root,assets,hash} from './plan.mjs';
 import {sourceTree,command,download,tools,storeAsset,put,has,retry,parallel,message,mkdir} from './storage.mjs';
 
 const read=file=>fs.readFileSync(file,'utf8');
@@ -10,8 +10,84 @@ const helper=path.join(here,'helpers.jsx');
 const runtime=path.join(here,'frame.jsx');
 const localPath=p=>p.split(path.sep).join('/');
 const extensions=['','.tsx','.ts','/index.tsx','/index.ts','.jsx','.js'];
+async function shadcnEntry([name,component,demo],attempts,force){
+  const style=name==='toast'?'new-york':'new-york-v4';
+  const base=path.join(work,'registry','shadcn','registry',style);
+  for(const [slug,checksum] of [[name,component],[name+'-demo',demo]]){
+    if(!checksum)continue;
+    const cache=path.join(work,'cache','shadcn-'+slug+'.json');
+    let data=!force&&has(cache)?fs.readFileSync(cache):null;
+    if(!data||hash(data)!==checksum){
+      data=await retry(()=>download('https://ui.shadcn.com/r/styles/'+style+'/'+slug+'.json',1_000_000),attempts);
+      if(hash(data)!==checksum)throw Error(slug+' 官方组件版本已变化');
+      put(cache,data);
+    }
+    for(const file of JSON.parse(data).files){
+      const relative=file.path.replace('registry/'+style+'/','');
+      if(!/^(?:ui|hooks|examples)\/[a-z-]+\.tsx?$/.test(relative))throw Error('未知 shadcn/ui 资源');
+      put(path.join(base,relative),file.content);
+    }
+  }
+  const entry=path.join(base,'examples',name+'-demo.tsx');
+  if(name==='toast')put(entry,[
+    'import {Toaster} from "../ui/toaster";',
+    'import {toast} from "../hooks/use-toast";',
+    'export default function Demo(){return <><button className="rounded-md bg-primary px-5 py-3 text-white" onClick={()=>toast({title:"Saved",description:"Your draft is ready."})}>Show Toast</button><Toaster/></>}'
+  ].join('\n'));
+  return [entry,'default'];
+}
+// The checkpoint finishes during documentation hydration, the toast opens
+// outside the stage and the default Stripe sweep takes over one minute.
+async function cultEntry([name,checksum],attempts,force){
+  const cache=path.join(work,'cache','cu-'+name+'.json');
+  let data=!force&&has(cache)?fs.readFileSync(cache):null;
+  if(!data||hash(data)!==checksum){
+    data=await retry(()=>download('https://www.cult-ui.com/r/'+name+'.json',1_000_000),attempts);
+    if(hash(data)!==checksum)throw Error(name+' 官方组件版本已变化');
+    put(cache,data);
+  }
+  const file=JSON.parse(data).files[0];
+  if(file.path!=='registry/default/ui/'+name+'.tsx')throw Error('Cult UI 目录已变化');
+  const dest=path.join(work,'registry','cu','components',name+'.tsx');
+  put(dest,file.content);
+  if(name==='security-checkpoint')return [dest,'SecurityCheckpoint'];
+  const entry=path.join(path.dirname(dest),name+'-demo.tsx');
+  if(name==='stripe-bg-guides')put(entry,[
+    'import {StripeBgGuides} from "./stripe-bg-guides";',
+    'export default function Demo(){return <div className="relative w-full h-full"><StripeBgGuides contained columnCount={7} randomize={false} animationDuration={2.2} animationDelay={0.1} glowColor="#635bff" glowSize="26vh" glowOpacity={0.94}/></div>}'
+  ].join('\n'));
+  else if(name==='halo-toast'){
+    // The demo omits the optional custom close button.
+    put(path.join(work,'registry','cu','components','ui','button.tsx'),'export const Button="button";');
+    put(entry,[
+      'import {PolishedToaster,showPolishedToast} from "./halo-toast";',
+      'export default function Demo(){return <><button className="bg-black text-white rounded-full px-5 py-3" onClick={()=>showPolishedToast({title:"Project saved",description:"All changes are up to date.",closeButton:false})}>Push toast</button><PolishedToaster/></>}'
+    ].join('\n'));
+  }else throw Error('未知 Cult UI 组件');
+  return [entry,'default'];
+}
 async function registry(row,attempts,force){
-  const [name]=row.rule.entry;
+  if(row.item.sourceId==='cu')return cultEntry(row.rule.entry,attempts,force);
+  if(row.item.sourceId==='shadcn')return shadcnEntry(row.rule.entry,attempts,force);
+  const [name,checksum]=row.rule.entry;
+  if(row.item.sourceId==='ac'){
+    const file=path.join(work,'cache','ac-'+name+'.json');
+    let data=!force&&has(file)?fs.readFileSync(file):null;
+    if(!data||hash(data)!==checksum){
+      data=await retry(()=>download('https://ui.aceternity.com/registry/'+name+'.json',1_000_000),attempts);
+      if(hash(data)!==checksum)throw Error(name+' 官方组件版本已变化');
+      put(file,data);
+    }
+    const dest=path.join(work,'registry','ac','components',name+'.tsx');
+    let source=JSON.parse(data).files[0].content;
+    // The offline sandbox uses the project's artwork for linked layers.
+    if(name==='fey-cards')source=source.replace(/https:\/\/assets\.aceternity\.com\/labs\/([1-5])\.webp/g,
+      (_,n)=>'/studio-v2/'+['studio','form','matter','signal'][Number(n)%4]+'.webp');
+    if(name==='gta-vi-poster')source=source.replace(/src=\{.[$]\{ASSET_BASE_URL\}\/[$]\{layer.file\}.\}/,
+      'src={"/studio-v2/"+["form","signal","matter","studio"][index%4]+".webp"}');
+    put(dest,source);
+    return [dest,'default'];
+  }
   const jsonFile=path.join(work,'cache',name+'.json');
   const url='https://www.reactbits.dev/r/'+name+'-JS-CSS.json';
   if(force||!has(jsonFile)){
@@ -51,6 +127,7 @@ async function theme(source,src){
 }
 function dimensions(row){
   const {id,sourceId:s,series}=row.item;
+  if(id.startsWith('ac-labs-'))return [850,540];
   if(id==='recharts-tiny-line-chart')return [146,90];
   if(id.startsWith('recharts-')&&id.endsWith('-responsive-container'))return [720,486];
   if(id==='magic-kinetic-text')return [730,314];
@@ -62,7 +139,9 @@ function dimensions(row){
   if(id.startsWith('au-icon-'))return [288,222];
     if(id==='rb-liquid-ether')return [448,320];
   if(s==='rb')return [670,370];
-  if(s==='sonner')return [520,340];
+  // Below the mobile breakpoint Sonner intentionally collapses all three
+  // horizontal positions. Render position examples above that breakpoint.
+  if(s==='sonner')return /^sonner-(top|bottom)-/.test(id)?[700,412]:[520,340];
   if(s==='tailwind')return [420,285];
   if(s==='recharts')return [830,492];
   if(s==='magic'&&/button|text|badge/.test(id))return [384,250];
@@ -102,12 +181,20 @@ function plugins(entries,source,tree){
         throw Error('禁止从预览目录外导入 '+path.relative(root,file));
       if(tree&&file.startsWith(tree+path.sep)&&/\.tsx?$/.test(file)){
         let code=read(file);
+        // The default preview requests an external screenshot API that
+        // cannot run in the sandbox. Use the component's own src prop.
+        if(source==='au'&&path.basename(file)==='preview-link-card.tsx'){
+          code=code.replace('<PreviewLinkCard href={href}', '<PreviewLinkCard src="/studio-v2/matter.webp" href={href}')
+            .replaceAll('Animate UI Docs','Studio preview');
+        }
         // Use the upstream demo props for small canvases. The sandbox blocks blob workers.
         if(source==='magic'){
           const example=path.basename(file);
           if(example==='confetti-demo.tsx')code=code.replace('<Confetti\n','<Confetti globalOptions={{useWorker:false}}\n');
           if(example==='dot-pattern-with-glow-effect.tsx')code=code.replace('glow={true}','glow={true} width={32} height={32} cr={3}');
           if(example==='dotted-map-demo-3.tsx')code=code.replace(/size: 0\.3/g,'size: 1.25');
+          if(example==='animated-grid-pattern-demo.tsx')code=code.replace('maxOpacity={0.1}','maxOpacity={0.36}').replace('duration={3}','duration={1.4}');
+          if(example==='warp-background-demo.tsx')code=code.replace('<WarpBackground','<WarpBackground beamDelayMax={0.7} beamDuration={1.6} beamsPerSide={5}');
           if(example==='light-rays-demo.tsx')code=code.replace('<LightRays />','<LightRays speed={5} color="rgba(124,182,255,0.64)" />');
         }
         // The website also demonstrates an unreleased zoom control. Keep the synced charts.
@@ -124,6 +211,11 @@ function plugins(entries,source,tree){
       }
     });
   }}];
+}
+// Tree shaking can leave an imported side-effect chunk with no code. Emit a
+// valid empty module so integrity checks still reject a truncated cache file.
+export function moduleBody(name,contents){
+  return name.startsWith('p-chunk-')&&contents.length===0?'export {};\n':contents;
 }
 async function compile(entries,source,tree,css){
   const result=await build({
@@ -142,7 +234,7 @@ async function compile(entries,source,tree,css){
     if(name.endsWith('.css'))styles.push(file.text);
     else{
       if(!/^p-(entry|chunk)-[\w-]+\.js$/.test(name))throw Error('意外构建输出');
-      put(path.join(assets,name),file.contents);
+      put(path.join(assets,name),moduleBody(name,file.contents));
       if(name.startsWith('p-entry-'))script=name;
     }
   }
@@ -154,13 +246,13 @@ async function compile(entries,source,tree,css){
 
 export async function buildComponents(group,options,problem){
   const source=group[0].item.sourceId,kind=group[0].rule.kind;
-  const tree=kind==='source'?await sourceTree(source,group.map(row=>row.rule.entry[0]),options):null;
-  const css=await theme(source,tree);
+  const tree=kind==='source'?await sourceTree(source,group.map(row=>row.rule.entry[0]),options):
+    ['cu','shadcn'].includes(source)?path.join(work,'registry',source):null;
   const entries=[];
   await parallel(group,Math.min(4,options.jobs+1),async row=>{
     try{
       let entry;
-      if(tree){
+      if(kind==='source'){
         const [file,name='default']=row.rule.entry;
         const dest=path.resolve(tree,file);
         if(!dest.startsWith(tree+path.sep)||!has(dest))throw Error('示例路径失效');
@@ -171,6 +263,8 @@ export async function buildComponents(group,options,problem){
     }catch(e){problem(row,message(e))}
   });
   entries.sort((a,b)=>a.row.item.id.localeCompare(b.row.item.id));
+  if(!entries.length)return [];
+  const css=await theme(source,source==='ac'?path.join(work,'registry','ac'):tree);
   const output=[];
   // Keep working exports even if one demo requires a framework-specific dependency.
   async function bundle(part){
