@@ -9368,6 +9368,7 @@
     },
     {
       "id": "cu-dither-image",
+      "referenceKind": "static",
       "name": "Dither Image",
       "source": "Cult UI",
       "sourceId": "cu",
@@ -9862,6 +9863,7 @@
     },
     {
       "id": "cu-gradient-heading",
+      "referenceKind": "static",
       "name": "Gradient Heading",
       "source": "Cult UI",
       "sourceId": "cu",
@@ -10324,6 +10326,7 @@
     },
     {
       "id": "cu-hero-static-radial-gradient",
+      "referenceKind": "static",
       "name": "Hero Static Radial Gradient",
       "source": "Cult UI",
       "sourceId": "cu",
@@ -17512,7 +17515,7 @@
       "demo": "modern-hero-with-gradients",
       "series": "hero-sections",
       "access": "部分内容需授权",
-      "referenceKind": "feedback",
+      "referenceKind": "static",
       "studyGroup": "ac-block-hero-section-with-mousemove"
     },
     {
@@ -52968,6 +52971,7 @@
     },
     {
       "id": "shadcn-typography",
+      "referenceKind": "static",
       "name": "Typography",
       "source": "shadcn/ui",
       "sourceId": "shadcn",

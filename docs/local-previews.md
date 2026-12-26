@@ -31,6 +31,8 @@ npm start -- --no-sync
 | --- | --- |
 | 只补录这批 77 项 | `npm run setup:local -- --recovery` |
 | 只复验这批 77 项 | `npm run audit:local -- --recovery` |
+| 补齐 51 项本机组件 | `npm run setup:local -- --interactive` |
+| 复验这 51 项的画面与操作 | `npm run audit:local -- --interactive` |
 | 先试装少量案例 | `npm run setup:local -- --ids rb-aurora,ac-aurora-background` |
 | 只处理部分来源 | `npm run setup:local -- --sources au,magic` |
 | 只构建组件，关闭官网录制 | `npm run setup:local -- --no-capture` |
@@ -39,6 +41,34 @@ npm start -- --no-sync
 | 复验已安装的案例 | `npm run audit:local` |
 
 `--dry-run` 仅读取计划。普通补齐按缺口增量执行，官网并发默认 2，范围 1 至 4。临时失败默认最多尝试 3 次，`--attempts` 可设为 1 至 5。一次只运行一个任务。Linux 上 Chromium 若提示缺少系统库，请按终端提示安装。已有兼容环境可设置 `ATLAS_CHROMIUM`、`ATLAS_FFMPEG` 指向对应可执行文件。
+
+## 怎样判断全量补齐
+
+对照 `.local-motion/sync/background.json`（自动补齐）、`report.json`（手动补齐）和 `audit.json`（独立复验）。先看 `total` 和 `pending`，再按 ID 检查 `review` 与 `skipped` 的原因。复验时，尚未安装、无独立演示、授权受限都会列为跳过。发现缺失时重新执行补齐，再复验一次。两次都处理了全目录，也可能还有未通过的案例。
+
+- React Bits 和 Motion 优先匹配官网公开演示视频。Motion 按框架和名称匹配。部分区块只提供官网公开播放的预告片，交互内容需要另行授权。没有匹配时保留示意或录制公开演示区。
+- 自动录制只使用独立浏览器环境。部分需要图形加速的页面会尝试使用已安装的 Edge 或 Chrome。若两者均不可用，仍可用随工具安装的 Chromium。实际效果取决于硬件、浏览器编解码支持及官网状态。
+- 组件演示可以使用项目自带配图。静态样式单独归入静态参考。切换主题、滚动文档不计为组件自身的动效。
+- 复验会挂载本机播放器，检查自动播放、解码、多帧像素变化和重复画面。并发加载出错的案例会单独重新挂载并执行同样的检查。相同指纹可提示重复，检查结果无法证明所有画面都与官网完全一致。
+
+## 试用 51 项本机组件
+
+普通启动会自动处理这 51 项。单独升级时，保留已有的 `.local-motion/`，暂停后台补齐，再依次执行表中的两条 `--interactive` 命令。可用 `--sources` 或 `--ids` 进一步限制范围。原来的 `--recovery` 仍只选中 77 项。
+
+| 来源 | 数量 | 本机检查 |
+| --- | ---: | --- |
+| Aceternity UI | 16 | 两款视差滚动、3D 卡片、输入框与标签聚焦等 |
+| Motion Primitives | 16 | 磁吸、工具栏、数字变化、进入视口等 |
+| Cult UI | 7 | 视频播放与暂停、玻璃覆盖范围、展开与标签页等 |
+| Animate UI | 3 | 手风琴、对话框、标签页 |
+| Libraries.dev | 3 | 光束边框、思考球、液滴分合 |
+| Magic UI | 6 | 背光、渐显、两种推文卡片、视频文字、Safari 静态外框 |
+
+新装完成后，50 项默认播放本机组件实录（`adapted`）。打开 [3D Card](http://127.0.0.1:4174/?case=ac-3d-card)，点「试用组件」并移动指针，再点「播放实录」。升级时，已有且通过检查的官网实录（`reel`）可直接配上本机组件，手工适配仍优先保留。[Safari](http://127.0.0.1:4174/?case=magic-safari) 直接显示本机组件（`native`），点击可切换外框样式，归类为静态参考。
+
+下载的组件仅保存在本机。注册表内容按文件摘要验证，其他组件使用固定版本的官方快照或 npm 包。示例使用项目配图、离线生成的视频流和本地演示数据。推文卡片使用官方渲染组件，客户端版本通过 SWR 缓存提供数据，均不请求社交账号。部分演示调整了尺寸、起始时刻或配色，以便在卡片内辨认。
+
+查看 `audit.json` 的 `entries`。新装时应有 51 项 `verified`，其中 50 项同时有录制画面的 `changed` 和实际组件的 `liveChanged`。复验会重新挂载本机组件并操作，检查控件边界与多帧变化。若出现 `review` 或未安装项，定向复验会以状态码 2 退出。已有手工版本保留其原有模式和检查方式。
 
 ## 补录与复验 77 项
 

@@ -33,7 +33,10 @@ test('live coverage, Skill audit and individual directory facet counts agree',as
   assert.deepEqual(audit.public,stats);
   assert.equal(audit.personal.total,0);
   assert.equal(stats.motion+stats.references+stats.guides,stats.total);
-  assert.equal(stats.motion,2455);
+  assert.equal(stats.motion,2451);
+  for(const id of ['cu-dither-image','cu-gradient-heading','cu-hero-static-radial-gradient','shadcn-typography']){
+    assert.ok(find('静态参考').some(item=>item.id===id),id);
+  }
   assert.equal(stats.ungraded.length,0);
   assert.equal(stats.unknownWebgl.length,3);
   for(const [field,attr,prefix]of [['levels','level','幅度'],['engines','engine','绘制方式 ']]){

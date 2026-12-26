@@ -9,7 +9,7 @@ import {tools,groups} from './design-tools.mjs';
 import {designIntent,designPool,localDesign} from './design-engine.mjs';
 import {createHandoff} from './handoff.mjs';
 import {createBoard} from './workbench-server.mjs';
-import {previewIndex,defaultModes} from './.agents/skills/motion-atlas/scripts/preview-index.mjs';
+import {previewIndex,defaultModes,obsoleteRecording} from './.agents/skills/motion-atlas/scripts/preview-index.mjs';
 import {preferenceWeights} from './.agents/skills/motion-atlas/scripts/preferences.mjs';
 import {annotatedMaterial,previewQuality} from './motion-profile.mjs';
 import {createPreviewSync,previewRevision} from './scripts/preview-sync/background.mjs';
@@ -213,11 +213,12 @@ export const server = http.createServer(async (req, res) => {
     for(const item of baseItems){
       const {id}=item;
       const row=inspectionPreviews.get(id)||index?.[id];
+      if(obsoleteRecording(id,row))continue;
       if((modes[id]||known.has(id))&&!row?.preferRecording)continue;
-      if(!row||!['native','adapted','reel','reference'].includes(row.mode)||!/^p-[a-z0-9_-]+\.(html|jpg|webm)$/.test(row.file))continue;
+      if(!row||!['native','adapted','reel','reference'].includes(row.mode)||!/^p-[a-z0-9_-]+\.(html|jpg|webm|mp4)$/.test(row.file))continue;
       modes[id]=row.mode;
       synced[id]={file:row.file,mode:row.mode,size:row.size,quality:previewQuality(item,row.mode)};
-      if(row.mode==='adapted'&&row.live?.mode==='native'&&/^p-[a-f0-9]{32}\.html$/.test(row.live.file)&&
+      if(['adapted','reel'].includes(row.mode)&&row.live?.mode==='native'&&/^p-[a-f0-9]{32}\.html$/.test(row.live.file)&&
         Array.isArray(row.live.size)&&row.live.size.length===2&&row.live.size.every(v=>Number.isInteger(v)&&v>0&&v<=2048))
         synced[id].live={mode:'native',file:row.live.file,size:row.live.size};
       if(row.note)notes[id]=row.note;
@@ -228,7 +229,7 @@ export const server = http.createServer(async (req, res) => {
     const subpath=url.pathname.slice(previewPrefix.length);
     const managed=subpath.startsWith('synced/');
     const file=managed?subpath.slice(7):subpath;
-    if(managed&&(!/^p-[a-z0-9_-]+\.(js|html|css|webm|jpg)$/i.test(file)||req.headers['sec-fetch-site']==='cross-site'&&req.headers.origin!=='null'))return json(res,404,{});
+    if(managed&&(!/^p-[a-z0-9_-]+\.(js|html|css|webm|mp4|jpg)$/i.test(file)||req.headers['sec-fetch-site']==='cross-site'&&req.headers.origin!=='null'))return json(res,404,{});
     if(!/^[a-z0-9_-]+\.(?:js|css|html|json|jpg|webp|mp4|png|svg|webm)$/i.test(file))return json(res,404,{});
     try{
       const ext=file.split('.').pop();

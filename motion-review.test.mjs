@@ -21,7 +21,12 @@ test('audit covers both original cohorts exactly once, with the documentation en
   assert.equal(rows.filter(r=>r.engine==='WebGL').length,39);
   assert.equal(rows.filter(r=>r.engine==='WebGPU').length,11);
   const measured=items.filter(x=>index[x.id]?.measure);
-  assert.deepEqual(levels.map(level=>measured.filter(x=>materialProfile(x).level===level).length),[80,158,73]);
+  // Preserve the original video measurements. Four current galleries now
+  // provide static examples and should not appear in motion recommendations.
+  const stills=['cu-dither-image','cu-gradient-heading','cu-hero-static-radial-gradient','shadcn-typography'];
+  assert.deepEqual(measured.filter(x=>x.referenceKind).map(x=>x.id).sort(),stills);
+  assert.deepEqual(levels.map(level=>measured.filter(x=>materialProfile({...x,referenceKind:undefined}).level===level).length),[80,158,73]);
+  assert.deepEqual(levels.map(level=>measured.filter(x=>materialProfile(x).level===level).length),[79,158,70]);
   assert.deepEqual(await read('.agents/skills/motion-atlas/scripts/motion-review.json'),index);
   for(const [id,r] of Object.entries(index)){
     const x=item(id);
@@ -42,8 +47,12 @@ test('audit covers both original cohorts exactly once, with the documentation en
       assert.equal(m.webgl,r.engine==='WebGL',id);
     }
     if(r.measure){
-      assert.ok(!x.referenceKind&&!x.guide,id);
-      assert.ok(levels.includes(m.level),id);
+      assert.ok(!x.guide,id);
+      if(stills.includes(id)){
+        assert.equal(x.referenceKind,'static',id);
+        assert.equal(m.level,'参考',id);
+        assert.equal(r.measure,'movie',id);
+      }else assert.ok(!x.referenceKind&&levels.includes(m.level),id);
       assert.ok(['live','action','movie','scroll'].includes(r.measure),id);
       assert.ok(Number.isInteger(r.frames)&&r.frames>=2,id);
       assert.ok(r.area>=0&&r.area<=100&&(r.area>0||r.subtle>0),id);
@@ -89,6 +98,20 @@ test('hardware filters exclude unresolved cases and distinguish WebGPU, WebGL an
   const q=userSearchText(['不要 WebGL 和 WebGPU 的动效','改看背景'].map(content=>({role:'user',content})));
   const noGPU=searchResources(items,q);
   assert.ok(noGPU.length&&noGPU.every(x=>['DOM','CSS','SVG','Canvas 2D'].includes(materialProfile(x).engine)));
+});
+
+test('a preserved site film with a local component reports the actual view to Codex',async()=>{
+  const id='ac-3d-card',modes={[id]:'reel',interactive:{[id]:true},notes:{[id]:'官网公开演示实录'}};
+  const desk=createHandoff(items,{target:async()=>null,formats:()=>modes});
+  const {ticket}=desk.issue({phase:'recommend',matches:[{id}]},'卡片');
+  for(const mode of ['reel','native']){
+    const {message}=await desk.prepare({ticket,ids:[id],views:{[id]:mode}});
+    const row=JSON.parse(message.split('\n').find(l=>l.startsWith('{'))).候选[0];
+    assert.equal(row.preview,mode==='native'?'官方组件 · 本机运行':'官网实录');
+    assert.equal(row.预览依据,'页面反馈');
+    assert.equal(Boolean(row.演示方式),mode==='reel');
+    assert.equal(row.画面===modes.notes[id],mode==='reel');
+  }
 });
 
 test('legacy recordings are identified as recordings until the user opens a live demo',async()=>{

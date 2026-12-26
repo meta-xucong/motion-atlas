@@ -9,15 +9,20 @@ import ClassNames from 'embla-carousel-class-names';
 import {WheelGesturesPlugin} from 'embla-carousel-wheel-gestures';
 
 function Notification({variant}){
-  const position=/^(top|bottom)-/.test(variant)?variant:'bottom-center';
+  const placed=/^(top|bottom)-/.test(variant);
+  const position=placed?variant:'bottom-center';
   const rich=variant.startsWith('rich-colors-');
   function play(){
     const type=variant.replace('rich-colors-','');
-    const msg='Your draft is ready';
+    const msg=placed?'Saved · '+position.replace('-',' '):'Your draft is ready';
     toast.dismiss();
     if(type==='expand'){
       for(const title of ['Draft saved','Files synced','Ready to preview'])toast(title);
-    }else if(type==='headless'||type==='custom')toast.custom(t=><button onClick={()=>toast.dismiss(t)}
+    }else if(type==='custom')toast(<div style={{display:'flex',gap:12,alignItems:'center'}}>
+      <img width="52" height="40" alt="" src="/studio-v2/matter.webp" style={{borderRadius:6}}/>
+      <div><strong>Artwork saved</strong><div>Cover image · WebP</div></div>
+    </div>);
+    else if(type==='headless')toast.custom(t=><button onClick={()=>toast.dismiss(t)}
       style={{borderRadius:14,padding:24,background:'#262136',color:'white'}}>{msg} · Close</button>);
     else if(type==='promise')toast.promise(new Promise(done=>setTimeout(done,1300)),{loading:'Preparing preview…',success:msg});
     else if(['success','error','info','warning','loading'].includes(type))toast[type](({error:'Unable to save',loading:'Saving draft…',warning:'Check your changes'})[type]||msg);
@@ -25,7 +30,7 @@ function Notification({variant}){
       action:type==='action'?{label:'Open',onClick:()=>{}}:undefined,cancel:type==='cancel'?{label:'Cancel',onClick:()=>{}}:undefined});
   }
   useEffect(()=>{const t=setTimeout(play,180);return ()=>clearTimeout(t)},[]);
-  return <><button className="rounded-xl bg-neutral-900 px-6 py-3 text-white" onClick={play}>Show notification</button>
+  return <><button className="rounded-xl bg-neutral-900 px-6 py-3 text-white" onClick={play}>{placed?position.replace('-',' '):'Show notification'}</button>
     <Toaster position={position} richColors={rich} expand={variant==='expand'} closeButton={variant==='close-button'}/></>;
 }
 function Utility({variant}){

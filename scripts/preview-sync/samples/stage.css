@@ -1,0 +1,56 @@
+/* Layout for the local, sandboxed official components only. */
+main.demo{position:relative;padding:0;background:#f5f6f9;color:#141720}
+body>main button{cursor:pointer}
+.sample-title,.sample-night strong{font-size:68px;font-weight:730;letter-spacing:-.06em;line-height:1.14}
+.sample-night,.sample-replay{width:100%;height:100%;position:relative;display:grid;place-items:center;overflow:hidden}
+.sample-replay{grid-template-columns:minmax(0,1fr)}
+.sample-night{background:#070915;color:white}
+.sample-night strong{position:relative;z-index:2;pointer-events:none}
+main[data-id="ac-background-beams"] .sample-night path[stroke^="url(#linearGradient"]{stroke-width:1.8;stroke-opacity:.92}
+main[data-id="mp-spotlight"] .sample-night{height:80%;width:88%;border-radius:22px}
+main[data-id="mp-spotlight"] .sample-night>div{background-image:radial-gradient(circle,#cceaff,#225ceb 45%,transparent 73%)}
+main[data-id="mp-dock"] [role="toolbar"] [role="button"]>div:last-child{scale:1.65}
+.sample-button{background:#1a2135;color:white;border-radius:12px;padding:17px 36px;font-size:21px;font-weight:600;box-shadow:0 6px 18px #1b356020}
+.sample-reset{position:absolute;right:16px;bottom:16px;z-index:90;background:#fff;color:#2b3142;border:1px solid #dadce6;border-radius:50%;padding:9px}
+.sample-light{top:-25%;left:-5%;max-width:none;animation:atlas-light 1.8s cubic-bezier(.19,1,.22,1) .15s both}
+@keyframes atlas-light{from{opacity:0;transform:translate(-35%,-35%) scale(.5)}to{opacity:1;transform:translate(-4%,-4%)}}
+main[data-id="ac-aurora-background"] main{padding:0;display:block}
+main[data-id="ac-aurora-background"] [class*="animate-aurora"]::after{animation:atlas-aurora 36s linear infinite}
+@keyframes atlas-aurora{from{background-position:50% 50%,50% 50%}to{background-position:350% 50%,350% 50%}}
+main[data-id="ac-lamp"] .sample-replay>div>div:last-child{translate:0 -12rem}
+main[data-id="ac-lamp"] .sample-replay>div>div:first-child{top:5rem}
+main[data-id="ac-text-hover-effect"],main[data-id="ac-moving-border"],main[data-id="mp-glow-effect"],main[data-id="mp-border-trail"]{background:#10121a}
+main[data-id="ac-text-hover-effect"] text{stroke-width:.75}
+main[data-id="ac-text-hover-effect"] text.stroke-neutral-200{stroke:#596171}
+main[data-id="mp-border-trail"] .pointer-events-none{border-width:3px}
+.sample-words{max-width:490px}
+.sample-words .text-2xl{font-size:46px;letter-spacing:-.04em}
+main[data-id="ac-card-hover-effect"]>div{padding:18px}
+main[data-id="ac-card-hover-effect"] a>span{background:#9bbaff}
+main[data-id="ac-card-hover-effect"] h4{font-size:22px}
+main[data-id="ac-card-hover-effect"] p{margin-top:12px}
+.sample-parallax{height:100%;overscroll-behavior:contain}
+.sample-parallax>div{padding:22px 28px;grid-template-columns:repeat(3,1fr)}
+.sample-parallax .grid{gap:16px}
+.sample-parallax img{height:218px}
+html:has(main[data-id="ac-tracing-beam"]){overflow-y:auto;overscroll-behavior:contain}
+body:has(main[data-id="ac-tracing-beam"]),main[data-id="ac-tracing-beam"]{overflow:visible;height:auto}
+.sample-trace{width:80%;padding:18px 0 20px 44px;height:auto}
+.sample-trace section{padding-bottom:36px}
+.sample-trace svg{overflow:visible;width:40px}
+.sample-trace svg path{stroke-width:4}
+.sample-trace svg path:first-child{stroke-opacity:.45}
+.sample-trace h2{font-size:22px;margin-bottom:12px;font-weight:650}
+main[data-id="cu-bg-media"] .h-screen{min-height:0;height:100%}
+main[data-id="cu-dock"]>div{translate:none}
+main[data-id="au-tabs"] [role="tab"][aria-selected="true"]{color:#fff;background:#191b24}
+main[data-id="ac-input"] input{background:#fff}
+main[data-id="ac-input"] div:has(>input){padding:4px}
+main[data-id="cu-cosmic-button"] .animate-cosmic-spin{animation:atlas-spin 3s linear infinite}
+main[data-id="cu-cosmic-button"] .animate-cosmic-spin-slow{animation:atlas-spin 5s linear reverse infinite}
+@keyframes atlas-spin{to{transform:rotate(1turn)}}
+main[data-id="cu-distorted-glass"] .sample-glass{display:block;position:absolute;bottom:0;width:100%}
+main[data-id="magic-video-text"],main[data-id="magic-backlight"]{background:#10121a}
+[data-post] a:hover{text-decoration:underline;color:#2563eb}
+[data-post] img{object-fit:cover}
+[data-post] img[title^="Photo by"]{height:194px}

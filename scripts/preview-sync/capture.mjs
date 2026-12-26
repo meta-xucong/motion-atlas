@@ -4,9 +4,12 @@ import {randomUUID} from 'node:crypto';
 import {work,sources} from './plan.mjs';
 import {load,command,storeAsset,retry} from './storage.mjs';
 import {signature,measure} from './verify.mjs';
+import {officialClip,publicTrailer,routeMovie} from './media.mjs';
+import {difference} from './record.mjs';
+import {galleryArea,publicGesture,siteAction,useGraphics} from './site-actions.mjs';
 
 const stages={
-  rb:'.preview-stage',ac:'.preview',mp:'[role="tabpanel"][id$="content-preview"]',
+  rb:'.preview-panel > .demo-container, .preview-stage:not(:has(+ .demo-container))',ac:'.preview',mp:'[role="tabpanel"][id$="content-preview"]',
   cu:'.preview',au:'main .not-prose.my-6.text-foreground,[data-component-preview]',
   ld:'.detail-panel .detail-examples,.detail-panel .example-row-full,.detail-body > .detail-panel',
   magic:'[data-slot="preview"],.preview,[role="tabpanel"][id$="content-preview"]',
@@ -14,6 +17,8 @@ const stages={
   dnd:'#storybook-root',motion:'body',embla:'main .embla',sonner:'main',tailwind:'main [data-example]'
 };
 export function selector(item,view){
+  // The snap story positions the button absolutely. Its root has zero height.
+  if(item.id==='dnd-draggable-modifiers-snap-modifier-example')return 'body';
   if(item.id==='magic-code-comparison')return '.preview:has(pre)';
   if(['magic-android','magic-iphone'].includes(item.id))return '.preview:has(video)';
   if(item.id==='magic-avatar-circles')return '.preview:has(img[alt^="Avatar"])';
@@ -63,32 +68,58 @@ async function prepare(page,row,attempt){
   if(!permitted(rule.view,item))throw Error('非官方预览地址');
   // On retries a slow auxiliary script should not block a working demo.
   // Require the actual stage, access checks and pixel verification either way.
-  const early=attempt>1&&item.sourceId==='ac';
+  const early=item.sourceId==='ac';
   const res=await page.goto(rule.view,{waitUntil:early?'commit':'domcontentloaded',timeout:24000});
   if(!res?.ok())throw Object.assign(Error('官方演示 HTTP '+res?.status()),{permanent:[401,403,404,410].includes(res?.status())});
   const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
   const stage=page.locator(selector(item,rule.view)).filter({visible:true}).first();
-  if(early)await stage.waitFor({state:'visible',timeout:35000});
+  if(early)await stage.waitFor({state:'visible',timeout:attempt>1?35000:16000});
   if(!permitted(page.url(),item)||/not found|just a moment|^404|sign in|^error\b|access denied/i.test(await page.title()))
     throw Object.assign(Error('演示不可公开访问'),{permanent:true});
   if(!early)await stage.waitFor({state:'visible',timeout:8500});
+  // Reserve space on the outer documentation stage so an accordion can
+  // collapse or expand without exposing documentation in its recording.
+  if(item.sourceId==='shadcn'&&!full&&siteAction(item.id)==='disclose')
+    await stage.evaluate(el=>el.style.minHeight='700px');
   if(!full)await stage.evaluate(el=>el.scrollIntoView({behavior:'instant',block:'center'}));
   if(item.sourceId==='dnd')await page.locator('#storybook-root > *').first().waitFor({state:'attached'});
-  if(item.series==='charts')await page.locator('.recharts-wrapper svg.recharts-surface').first().waitFor({state:'visible'});
-  if(item.sourceId!=='rb')await page.waitForLoadState('load',{timeout:8500}).catch(()=>{});
-  if(item.sourceId==='shadcn')await page.waitForTimeout(850);
-  await page.waitForTimeout(650);
+  if(item.series==='charts'){
+    await page.locator('.recharts-wrapper svg.recharts-surface').first().waitFor({state:'visible'});
+    if(siteAction(item.id)==='polar')await page.locator('svg.recharts-surface path').first().waitFor({state:'attached'});
+  }
+  // Polar charts without tooltips only animate when the first data path
+  // mounts. Start there, before the entry transition has completed.
+  if(siteAction(item.id)==='polar'){
+    await stage.locator('svg.recharts-surface .recharts-radar-polygon path,svg.recharts-surface .recharts-radial-bar-sectors path').first().waitFor({state:'attached',timeout:3200}).catch(()=>{});
+  }else{
+    if(item.sourceId!=='rb')await page.waitForLoadState('load',{timeout:8500}).catch(()=>{});
+    if(item.sourceId==='shadcn')await page.waitForTimeout(850);
+    await page.waitForTimeout(650);
+  }
   // Hydrating docs can reset scroll position after the first scrollIntoView.
   const centered=item.sourceId==='ac'&&item.series!=='interactions';
+  if(centered&&attempt>1)await page.waitForTimeout(850);
   if(!full)await positionDemo(stage,page,centered);
-  const sample=await stage.evaluate(el=>el.innerText.slice(0,360));
-  if(/sign in to|unlock (this|with)|buy now to|access denied|enable javascript|captcha|not found|application error/i.test(sample))
+  const form=siteAction(item.id)==='fields';
+  if(form)await stage.locator('input:visible,textarea:visible').first().waitFor({timeout:6000}).catch(()=>{});
+  const text=await stage.evaluate(el=>el.innerText.slice(0,360));
+  // The Tool example intentionally renders a mock terminal error.
+  const sample=item.id==='shadcn-ai-tool'&&page.url()==='https://ui.shadcn.com/docs/ai-elements/radix/tool'
+    ?text.replace('command not found: pnpm',''):text;
+  const publicForm=form&&item.series==='login-and-signup-sections'&&page.url()===item.url&&
+    /^https:\/\/ui\.aceternity\.com\/blocks\/login-and-signup-sections\//.test(item.url)&&
+    /sign in to (?:your account|continue)/i.test(sample)&&await stage.locator('input:visible').count()>0;
+  if(/unlock (this|with)|buy now to|access denied|enable javascript|captcha|not found|application error/i.test(sample)||
+    /sign in to/i.test(sample)&&!publicForm)
     throw Object.assign(Error('需要授权或演示未加载'),{permanent:true});
   let area=await stage.boundingBox();
   const {width:w,height:h}=page.viewportSize();
   if(!area)throw Error('演示区不可见');
   // Some demos display a single small animated SVG inside a much larger frame.
-  if(item.id==='magic-code-comparison'){
+  const detail=await galleryArea(stage,item.id);
+  if(detail){
+    area=detail;
+  }else if(item.id==='magic-code-comparison'){
     await stage.locator('.focused').first().waitFor({state:'visible'});
     await positionDemo(stage,page,false);
     area=await stage.boundingBox();
@@ -116,6 +147,12 @@ async function prepare(page,row,attempt){
       .filter(b=>b.width>180&&b.height>80).sort((a,b)=>b.width*b.height-a.width*a.height)[0]);
     if(svg&&svg.width<area.width*.82)area={x:svg.x-14,y:svg.y-14,width:svg.width+28,height:svg.height+28};
   }
+  if(item.id==='ac-hover-border-gradient'){
+    const focus=await stage.locator('button').first().boundingBox().catch(()=>null);
+    if(focus&&focus.width>60&&focus.height>20&&focus.width<area.width*.7){
+      area={x:focus.x-52,y:focus.y-42,width:focus.width+104,height:focus.height+84};
+    }
+  }
   const pad=centered?24:2;
   const device=['magic-android','magic-iphone'].includes(item.id);
   const clip=full?{x:0,y:0,width:w,height:h}:crop(device?{...area,x:area.x-180,width:area.width+360}:area,{width:w,height:h},pad,item.sourceId==='ac'?110:52);
@@ -123,7 +160,9 @@ async function prepare(page,row,attempt){
   if(!full&&!await stage.evaluate((node,b)=>node.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),clip))
     throw Error('演示区域被遮挡');
   if(centered&&!inFrame(area,clip,true))throw Error('演示区被裁切');
-  return {stage,clip,centered};
+  // An accordion's height changes while it opens. Require containment, not
+  // a fixed midpoint, for expanding demos and intentionally offset crops.
+  return {stage,clip,centered:centered&&!detail&&siteAction(item.id)!=='faq'&&item.id!=='ac-hover-border-gradient'};
 }
 async function film(page,row,stage,clip,attempt,centered){
   const {x,y,width:w,height:h}=clip;
@@ -132,49 +171,77 @@ async function film(page,row,stage,clip,attempt,centered){
   const replay=row.item.id==='cu-svg-shapes-animated'?stage.getByRole('button',{name:'Replay animations',exact:true}).first():null;
   const slide=/card-stack|slider|swipe|carousel|compare|gallery/.test(row.item.id);
   const drag=row.item.sourceId==='dnd'||slide||/drag|sortable/.test(row.item.id);
-  const scroll=/scroll|parallax|wheel/.test(row.item.id)&&await stage.evaluate(el=>
+  const documentScroll=/^ac-(tracing-beam|google-gemini-effect|timeline|resizable-navbar|parallax-scroll(?:-2)?|hero-parallax|container-scroll-animation|block-blog-content-with-toc)$/.test(row.item.id)&&
+    (await stage.boundingBox())?.height>h+350;
+  const scroll=!documentScroll&&/scroll|parallax|wheel/.test(row.item.id)&&await stage.evaluate(el=>
     [el,...el.querySelectorAll('*')].some(n=>n.scrollHeight>n.clientHeight+50&&/scroll|auto/.test(getComputedStyle(n).overflowY)));
-  const controls=stage.locator(drag?'[aria-roledescription], [draggable=true], [role=slider], [role=button], button':
-    'button, [role=tab], [role=switch], [role=checkbox], summary, input[type=checkbox]');
+  const gesture=await publicGesture(page,stage,row.item.id,clip);
+  const nested=row.item.id.startsWith('dnd-sortable-collision-reproductions-nested-');
+  const handle=row.item.id==='dnd-draggable-drag-handles-drag-handle';
+  const controls=nested?stage.locator('button').filter({hasText:'⠿'}):
+    handle?stage.locator('button').filter({hasNotText:/\S/}).last():
+    stage.locator(drag?'[aria-roledescription], [draggable=true], [role=slider], [role=button], button':
+      'button, [role=tab], [role=switch], [role=checkbox], summary, input[type=checkbox]');
   let control;
-  for(const element of (await controls.all()).slice(0,24)){
+  for(const element of gesture?[]:(await controls.all()).slice(0,24)){
     const rect=await element.boundingBox({timeout:450}).catch(()=>null);
     if(!rect||rect.width<3||rect.height<3||rect.x<x||rect.y<y||rect.y+rect.height>y+h||rect.x+rect.width>x+w)continue;
     const safe=await element.evaluate(el=>!el.closest('a,form,[disabled]')&&!/pay|buy|log in|sign in|sign up|subscribe|delete|remove|download|copy|share|send|install|open in|checkout|debug|sign out|publish/i.test(el.innerText+' '+el.getAttribute('aria-label'))).catch(()=>false);
     if(safe){control={x:rect.x+rect.width/2,y:rect.y+rect.height/2};break}
   }
-  if(/-3d-card|-aurora-background|^ac-vortex$|hover|parallax|code-comparison/.test(row.item.id))control=null;
+  if(documentScroll||/-3d-card|-aurora-background|^ac-vortex$|hover|parallax|code-comparison/.test(row.item.id))control=null;
+  const menu=row.item.id==='ac-navbar-menu'?await stage.locator('p.cursor-pointer').evaluateAll(nodes=>nodes.map(el=>{
+    const b=el.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2];
+  })):[];
   const start=slide?{x:x+w*.5,y:y+h*.5}:control||{x:x+w*.35,y:y+h*.48};
   const input=stage.locator('input[type="text"]:visible,input:not([type]):visible,textarea:visible').first();
   const type=/input|search|placeholder|textarea/.test(row.item.id)&&await input.count();
+  // This entrance can finish during hydration. Replay the upstream keyframes
+  // in the demo only, without animating the document or its loading state.
+  if(row.item.id==='ac-spotlight')await stage.evaluate(el=>{
+    for(const a of el.getAnimations({subtree:true})){
+      if(a.animationName==='spotlight'){a.currentTime=0;a.play()}
+    }
+  });
   const begin=Date.now(),total=row.item.sourceId==='cu'?54:34;
   for(let i=0;i<total;i++){
-    if(replay&&(i===4||i===20||i===36))await replay.evaluate(el=>el.click());
-    if(i===3)await mouse.move(start.x,start.y);
-    if(i===4&&type)await input.pressSequentially('Motion Atlas',{delay:24,timeout:1600}).catch(()=>{});
-    if(i===5&&row.item.id.endsWith('context-menu'))await mouse.click(x+w*.5,y+h*.5,{button:'right'});
-    if(i===6&&drag)await mouse.down();
-    if(i===7&&!drag&&control)await mouse.click(start.x,start.y);
-    if(i===7&&!drag&&!control&&/spark|click|drag|accordion|suggest-card|ripple/.test(row.item.id))await mouse.click(x+w*.5,y+h*.49);
-    if(i===10&&scroll)await mouse.wheel(0,Math.min(h/2,185));
-    if(i>=9&&i<=26){
-      const t=(i-9)/17;
-      if(slide)await mouse.move(start.x-w*.31*t,start.y);
-      else if(drag)await mouse.move(start.x+Math.min(w*.28,185)*(start.x>x+w*.6?-1:1)*t,
-        start.y+Math.min(h*.37,150)*(start.y>y+h*.6?-1:1)*t);
-      else if(row.item.series==='charts')await mouse.move(x+w*(.18+.66*t),y+h*(attempt===1?.54:.67));
-      else if(!scroll)await mouse.move(x+w*(.5-.33*Math.cos(t*Math.PI*2)),y+h*(.51+.18*Math.sin(t*Math.PI*2+(attempt-1))));
+    if(gesture)await gesture(i);
+    else{
+      if(replay&&(i===4||i===20||i===36))await replay.evaluate(el=>el.click());
+      if(i===3)await mouse.move(start.x,start.y);
+      if(i===4&&type)await input.pressSequentially('Motion Atlas',{delay:24,timeout:1600}).catch(()=>{});
+      if(i===5&&row.item.id.endsWith('context-menu'))await mouse.click(x+w*.5,y+h*.5,{button:'right'});
+      if(i===6&&drag)await mouse.down();
+      if(i===7&&!drag&&control)await mouse.click(start.x,start.y);
+      if(i===6&&row.item.id==='ac-layout-grid')await mouse.click(x+w*.28,y+h*.26);
+      if(i===7&&!drag&&!control&&/spark|click|drag|accordion|suggest-card|ripple/.test(row.item.id))await mouse.click(x+w*.5,y+h*.49);
+      if(i===10&&scroll)await mouse.wheel(0,Math.min(h/2,185));
+      if(documentScroll&&i>=3&&i<=30){
+        const free=((await stage.boundingBox()).height-h)/2;
+        await mouse.wheel(0,Math.max(4,Math.floor((free-68)/15))*(i<17?-1:1));
+      }else if(menu.length&&i>=4&&i<=30){
+        await mouse.move(...menu[Math.min(menu.length-1,Math.floor((i-4)/9))]);
+      }else if(i>=9&&i<=26){
+        const t=(i-9)/17;
+        if(slide)await mouse.move(start.x-w*.31*t,start.y);
+        else if(drag)await mouse.move(start.x+Math.min(w*.28,185)*(start.x>x+w*.6?-1:1)*t,
+          start.y+Math.min(h*.37,150)*(start.y>y+h*.6?-1:1)*t);
+        else if(row.item.id==='ac-glowing-stars')await mouse.move(x+w*(.42+.16*t),y+h*.46);
+        else if(row.item.series==='charts')await mouse.move(x+w*(.18+.66*t),y+h*(attempt===1?.54:.67));
+        else if(!scroll)await mouse.move(x+w*(.5-.33*Math.cos(t*Math.PI*2)),y+h*(.51+.18*Math.sin(t*Math.PI*2+(attempt-1))));
+      }
+      if(i===27&&drag)await mouse.up();
+      if(i===28&&scroll)await mouse.wheel(0,-Math.min(h/2,185));
     }
-    if(i===27&&drag)await mouse.up();
-    if(i===28&&scroll)await mouse.wheel(0,-Math.min(h/2,185));
     if((centered||i%11===0)&&selector(row.item,row.rule.view)!=='body'&&row.item.sourceId!=='dnd'){
-      if(!inFrame(await stage.boundingBox(),clip,centered)){
+      if(!inFrame(await stage.boundingBox(),clip,centered&&!documentScroll)){
+        if(documentScroll)throw Error('滚动超出演示区域');
         await positionDemo(stage,page,centered);
         if(!inFrame(await stage.boundingBox(),clip,centered))throw Error('录制中演示区位置变化，请重试');
       }
     }
     const shot=await page.screenshot({type:'jpeg',quality:88,clip,timeout:5500});
-    if(centered&&!inFrame(await stage.boundingBox(),clip,true))throw Error('取景时页面发生偏移');
+    if(centered&&!inFrame(await stage.boundingBox(),clip,!documentScroll))throw Error('取景时页面发生偏移');
     frames.push(shot);
     const pause=begin+85*(i+1)-Date.now();
     if(pause>0)await page.waitForTimeout(pause);
@@ -194,19 +261,30 @@ export function captureProxy(env=process.env){
     return {server:url.origin,bypass:['localhost','127.0.0.1',...bypass].join(',')};
   }catch{return}
 }
-export async function capture(row,{browser,encoder},options){
+export async function capture(row,runtime,options){
+  const {encoder}=runtime;
   const {item,rule}=row;
   if(rule.skip||item.referenceKind==='restricted'||item.id.startsWith('au-icon-'))throw Error('无单独可录制的公开演示');
   if(['sonner','tailwind'].includes(item.sourceId))throw Error('共享文档不能代表单个示例');
+  if(!options.recordOnly){
+    const film=await officialClip(row,options,captureProxy()).catch(()=>null);
+    if(film)return film;
+  }
   if(!encoder&&!rule.static)throw Error('未找到 FFmpeg');
   return retry(async attempt=>{
+    const gpu=useGraphics(item.id);
+    const browser=gpu&&runtime.graphics?await runtime.graphics():runtime.browser;
     const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
     const shapes=item.id==='cu-svg-shapes-animated';
-    const page=await browser.newPage({viewport:full?{width:840,height:526}:{width:1220,height:960},deviceScaleFactor:shapes||rule.static?2:full||item.sourceId==='magic'?1:.8,
-      colorScheme:shapes?'dark':'light',proxy:captureProxy(),
+    const contrast=/^ac-(background-ripple-effect|block-keyboard-illustration|block-footer-with-big-text)$/.test(item.id);
+    const fine=contrast||/^cu-(texture-button|fluted-glass|marketing-feature-code)$/.test(item.id)||item.id==='ac-hover-border-gradient';
+    const dark=shapes||contrast||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
+      /^cu-(texture-card|marketing-feature-code)$/.test(item.id)&&attempt>1;
+    const page=await browser.newPage({viewport:full?{width:840,height:526}:{width:1220,height:960},deviceScaleFactor:shapes||rule.static||fine?2:full||item.sourceId==='magic'?1:.8,
+      colorScheme:dark?'dark':'light',proxy:captureProxy(),
       acceptDownloads:false,serviceWorkers:'block',permissions:[],locale:'en-US',reducedMotion:'no-preference'});
     const close=()=>page.context().close().catch(()=>{});
-    const timer=setTimeout(close,item.sourceId==='ac'&&attempt>1?105000:52000);
+    const timer=setTimeout(close,item.id==='cu-bg-media'?390000:item.sourceId==='ac'&&attempt>1?105000:52000);
     page.setDefaultTimeout(8000);
     const tmp=path.join(work,randomUUID()+'.webm');
     try{
@@ -214,10 +292,11 @@ export async function capture(row,{browser,encoder},options){
       await page.context().route('**/*',async route=>{
         const r=route.request(),u=new URL(r.url());
         // These tracking scripts can block hydration of the Aceternity docs.
-        if(item.sourceId==='ac'&&['analytics.aceternity.com','files.tlt-cdn.com'].includes(u.hostname))return route.abort();
+        if(item.sourceId==='ac'&&['analytics.aceternity.com','files.tlt-cdn.com','us-assets.i.posthog.com','us.i.posthog.com','widget.intercom.io','static.cloudflareinsights.com'].includes(u.hostname))return route.abort();
         if(!['GET','HEAD'].includes(r.method())||u.protocol!=='https:'||
           /^(localhost$|127\.|0\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(u.hostname)||
           r.isNavigationRequest()&&r.frame()===page.mainFrame()&&!permitted(u,item))return route.abort();
+        if(item.id==='cu-bg-media'&&page.url()===rule.view&&r.resourceType()==='media')return routeMovie(route,page);
         return route.continue();
       });
       await page.addInitScript(()=>{
@@ -227,6 +306,7 @@ export async function capture(row,{browser,encoder},options){
       page.on('dialog',d=>d.dismiss().catch(()=>{}));
       page.on('popup',p=>p.close().catch(()=>{}));
       const {stage,clip,centered}=await prepare(page,row,attempt);
+      if(item.sourceId==='motion'&&item.series==='sections')return await publicTrailer(page,row);
       if(rule.static){
         const still=await page.screenshot({type:'jpeg',quality:95,clip});
         if(centered&&!inFrame(await stage.boundingBox(),clip,true))throw Error('取景时页面发生偏移');
@@ -234,10 +314,20 @@ export async function capture(row,{browser,encoder},options){
       }
       const {frames,fps}=await film(page,row,stage,clip,attempt,centered);
       const metrics=measure(frames.filter((_,i)=>shapes||i%5===0).map(buffer=>signature(load('jpeg-js').decode(buffer,{useTArray:true}))));
-      if(!metrics.visible||!metrics.moved)throw Error('官网演示空白或未动');
+      if(!metrics.visible||!metrics.moved){
+        // Sparse star fields and thin strokes can fall between sample points.
+        // Require two full-resolution RGB changes, then verify the encoded
+        // video independently in the actual player as for every other clip.
+        const decode=b=>load('jpeg-js').decode(b,{useTArray:true});
+        const first=decode(frames[0]);
+        let hits=0;
+        for(let n=4;n<frames.length&&hits<2;n+=4)if(difference(first,decode(frames[n]))>=32)hits++;
+        if(hits<2)throw Error('官网演示空白或未动');
+      }
       await command(encoder,['-loglevel','error','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0',
         '-an','-threads','2','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v',encoder.includes('ffmpeg-1011')?'libvpx':'libvpx-vp9','-b:v','1600k','-deadline','realtime','-cpu-used','6','-pix_fmt','yuv420p',tmp],{input:Buffer.concat(frames),timeout:30000});
-      return {mode:'reel',file:storeAsset(fs.readFileSync(tmp),'webm'),note:'官网公开演示实录 · 静音循环'};
+      const note=item.id==='ac-background-ripple-effect'?'官网组件实录 · 高对比度配色':'官网公开演示实录 · 静音循环';
+      return {mode:'reel',file:storeAsset(fs.readFileSync(tmp),'webm'),note};
     }finally{clearTimeout(timer);await close();if(fs.existsSync(tmp))fs.unlinkSync(tmp)}
   },options.attempts);
 }
