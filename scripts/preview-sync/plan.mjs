@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {actionFor,isRecovery,recoveryPages} from './gestures.mjs';
+import {sampleEntries} from './samples.mjs';
 
 export const here=path.dirname(fileURLToPath(import.meta.url));
 export const root=path.resolve(here,'../..');
@@ -52,6 +53,7 @@ export function recipe(item){
   if(u.origin!=='https://'+sources[source]||u.username||u.password)throw Error('请核对官方域名');
   if(id==='au-icons-get-started')return {skip:'安装指南，无独立演示'};
   if(referenceKind==='restricted')return {skip:'需要授权，保留原创示意'};
+  if(sampleEntries.has(id)&&id.startsWith(source+'-'))return {...sampleEntries.get(id),view:url,static:referenceKind==='static'};
   let entry=demos.exports[id],view=url,kind='page';
   // The device demos have real video variants. AvatarCircles is a static illustration.
   if(recoveryPages.has(id))entry=undefined;
@@ -96,7 +98,7 @@ export function argumentsFor(argv){
   for(let k=0;k<argv.length;k++){
     const name=argv[k].slice(2);
     if(!argv[k].startsWith('--'))throw Error('未知参数 '+argv[k]);
-    if(['dry-run','audit','refresh','no-capture','help','recovery'].includes(name))parsed[name]=true;
+    if(['dry-run','audit','refresh','no-capture','help','recovery','interactive'].includes(name))parsed[name]=true;
     else if(['sources','ids'].includes(name)){
       const values=(argv[++k]||'').split(',');
       const valid=new Set(items.map(x=>name==='ids'?x.id:x.sourceId));
@@ -112,7 +114,7 @@ export function argumentsFor(argv){
   return parsed;
 }
 export function plan(options,existing={},catalog=items){
-  const rows=catalog.filter(x=>(!options.recovery||isRecovery(x.id))&&
+  const rows=catalog.filter(x=>(!options.recovery||isRecovery(x.id))&&(!options.interactive||sampleEntries.has(x.id))&&
     (!options.ids||options.ids.has(x.id))&&(!options.sources||options.sources.has(x.sourceId))).map(item=>{
     let rule;
     try{rule=recipe(item)}catch(e){rule={skip:e.message}}
@@ -122,8 +124,12 @@ export function plan(options,existing={},catalog=items){
     const revision=trailer?6:item.sourceId==='sonner'||recording&&item.id.endsWith('-preview-link-card')?5:recording?4:3;
     const version=hash(JSON.stringify([revision,item.id,item.url,rule,archives[item.sourceId]?.[1]]));
     // A prior --no-capture run has a working component, but no autoplay recording.
-    const needsVideo=recording&&!options['no-capture']&&previous?.mode!=='adapted';
-    const keep=previous&&(previous.protected||(!options.refresh&&!needsVideo&&previous.version===version&&previous.intact));
+    const paired=rule.sample&&previous?.mode==='reel'&&previous.live?.mode==='native';
+    const needsVideo=recording&&!options['no-capture']&&previous?.mode!=='adapted'&&!paired;
+    // A component-only run must not replace an already working film.
+    const preserve=rule.sample&&options['no-capture']&&previous?.intact&&['reel','adapted'].includes(previous.mode);
+    const missingSample=rule.sample&&previous?.mode!=='native'&&previous?.live?.mode!=='native';
+    const keep=previous&&(previous.protected||preserve||(!options.refresh&&!missingSample&&!needsVideo&&previous.version===version&&previous.intact));
     const action=options.audit?(previous?'audit':'missing'):keep?'keep':rule.skip?'skip':
       options['no-capture']&&rule.kind==='page'?'skip':rule.kind;
     return {item,rule,version,action,previous};

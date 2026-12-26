@@ -40,6 +40,7 @@ const help=[
   'npm run setup:local -- [--dry-run] [--sources rb,au] [--ids rb-aurora] [--limit 20]',
   '  --audit       只验收已有预览，不下载案例',
   '  --recovery    仅处理本轮补录的 76 段动效和 1 项静态参考',
+  '  --interactive 仅处理本机交互补齐的 50 段动效和 1 项静态参考',
   '  --refresh     更新工具管理的预览，保留原有定制内容',
   '  --no-capture  仅构建官方组件和库，不录制网页',
   '  --jobs 2      同时处理的官网页数，最多 4',
@@ -53,7 +54,7 @@ async function main(){
   const index=json(indexFile);
   // A targeted check must not hash thousands of unrelated recordings. Keep
   // the complete index for duplicate detection and the next checkpoint.
-  const scoped=options.ids||options.sources||options.recovery;
+  const scoped=options.ids||options.sources||options.recovery||options.interactive;
   const selected=scoped?new Set(plan({...options,limit:undefined}).map(r=>r.item.id)):null;
   const checked=selected?Object.fromEntries(Object.entries(index).filter(([id])=>selected.has(id))):index;
   const rows=plan(options,installed(checked));
@@ -87,7 +88,7 @@ async function main(){
     checkpoint();
     const {review,skipped,verified,installed}=report.counts;
     notify(review||report.pending?'partial':'complete');
-    if((!verified&&!installed&&review)||(options.recovery&&(review||report.pending||options.audit&&skipped)))process.exitCode=2;
+    if((!verified&&!installed&&review)||((options.recovery||options.interactive)&&(review||report.pending||options.audit&&skipped)))process.exitCode=2;
     console.log('结果',report.counts,'预览模式',report.modes,'待处理',report.pending,'报告',reportFile);
   }
   const todo=rows.filter(row=>{
@@ -104,7 +105,7 @@ async function main(){
   const issue=(row,why)=>{
     const id=row.item.id;
     // Generic page gestures cannot verify the specific action or provide the live version.
-    if(!options.audit&&!options['no-capture']&&!actionFor(id)&&row.rule.kind!=='page'&&!id.startsWith('au-icon-')&&!['sonner','tailwind'].includes(row.item.sourceId)){
+    if(!options.audit&&!options['no-capture']&&!row.rule.sample&&!actionFor(id)&&row.rule.kind!=='page'&&!id.startsWith('au-icon-')&&!['sonner','tailwind'].includes(row.item.sourceId)){
       waiting.set(id,row);reasons.set(id,why);
     }else set(row,'review',why);
   };
@@ -114,12 +115,25 @@ async function main(){
     for(const {row,record,issue:problem,fingerprint,changed} of results){
       const {id}=row.item;
       const owner=signatureOwners.get(fingerprint);
-      const missingRecording=options.audit&&options.recovery&&!row.previous?.protected&&actionFor(id)&&row.previous?.mode!=='adapted';
+      const missingRecording=options.audit&&(options.recovery||row.rule.sample&&!options['no-capture'])&&!row.previous?.protected&&actionFor(id)&&
+        row.previous.mode!=='adapted'&&!(row.rule.sample&&row.previous.mode==='reel'&&row.previous.live);
+      const missingComponent=options.audit&&row.rule.sample&&!row.previous?.protected&&
+        (row.rule.static?row.previous.mode!=='native':row.previous.mode!=='native'&&row.previous?.live?.mode!=='native');
       const promo=options.audit&&row.item.sourceId==='motion'&&row.item.series==='sections'&&
         !row.previous?.protected&&!row.previous?.officialVideo;
       const failure=promo?'旧版页面实录包含订阅提示，需重新获取公开预告片':
-        problem||(missingRecording?'缺少组件实录':owner&&owner!==id?'画面疑似重复 '+owner:'');
+        problem||(missingComponent?'缺少本机组件':missingRecording?'缺少组件实录':row.liveError||(
+          owner&&owner!==id?'画面疑似重复 '+owner:''));
       if(failure){
+        // A structurally intact old film may be blank, duplicated or fail
+        // decoding. Retain it until its replacement has passed every check.
+        if(!options.audit&&allowCapture&&record?.mode==='reel'&&record.live&&row.rule.sample){
+          try{
+            const replacement=await retry(()=>recordComponent(row,record.live,runtime,check.base),options.attempts);
+            await accept([{row,record:replacement}],false);
+          }catch(error){set(row,'review',failure+' · 重录未完成 '+message(error))}
+          continue;
+        }
         if(options.audit&&index[id]&&!row.previous?.protected)index[id].retry=true;
         if(allowCapture)issue(row,failure);
         else set(row,'review',failure,{componentIssue:reasons.get(id)});
@@ -132,7 +146,9 @@ async function main(){
         index[id].checked=new Date().toISOString();
       }
       if(!options.audit)index[id]={...record,version:row.version,fingerprint,checked:new Date().toISOString()};
-      set(row,options.audit?'verified':'installed','',{mode:record?.mode||row.previous.mode,changed,componentIssue:reasons.get(id)});
+      const live=row.liveCheck||record?.liveEvidence||(record?.live&&record.evidence);
+      set(row,options.audit?'verified':'installed','',{mode:record?.mode||row.previous.mode,changed,
+        ...(live?{gesture:live.mode,liveChanged:live.changed}:{}),componentIssue:reasons.get(id)});
     }
     if(!options.audit||Object.keys(index).length)save(indexFile,index);
     checkpoint();
@@ -144,10 +160,11 @@ async function main(){
     waiting.clear();
     for(const row of rowsToInstall)if(row.action==='page')waiting.set(row.item.id,row);
     const build=rowsToInstall.filter(r=>r.action!=='page');
-    for(const source of new Set(build.map(r=>r.item.sourceId))){
+    const groupKey=r=>r.item.sourceId+(r.rule.sample?'-samples':'');
+    for(const source of new Set(build.map(groupKey))){
       notify('building');
       await yieldToWorkbench();
-      const group=build.filter(r=>r.item.sourceId===source);
+      const group=build.filter(r=>groupKey(r)===source);
       console.log((options.audit?'验收 ':'构建 ')+source+' · '+group.length);
       let records;
       try{
@@ -164,13 +181,25 @@ async function main(){
       for(let i=0;i<records.length;i+=batchSize){
         await yieldToWorkbench();
         const batch=records.slice(i,i+batchSize);
+        // Check the interactive half independently. A playing recording
+        // cannot prove that the sandboxed module still mounts and responds.
+        if(options.audit||options['no-capture'])await parallel(batch,Math.min(options.jobs,2),async({row,record})=>{
+          if(!row.rule.sample||row.rule.static||row.previous?.protected)return;
+          const entry=record||row.previous;
+          const live=entry.mode==='native'?entry:entry.live;
+          if(!live)return;
+          try{
+            row.liveCheck=await retry(()=>recordComponent(row,live,runtime,check.base,{probe:true}),options.attempts);
+          }catch(error){row.liveError='本机交互未通过 '+message(error)}
+        });
         if(!options.audit&&!options['no-capture']){
           await parallel(batch,Math.min(options.jobs,2),async entry=>{
             const {row,record}=entry;
             if(!actionFor(row.item.id)||row.rule.static)return;
             try{
-              if(!runtime.encoder)throw Error('未找到 FFmpeg');
-              entry.record=await retry(()=>recordComponent(row,record,runtime,check.base),options.attempts);
+              const original=row.rule.sample&&!options.refresh&&row.previous?.intact&&row.previous.mode==='reel'?row.previous:null;
+              if(!runtime.encoder&&!original)throw Error('未找到 FFmpeg');
+              entry.record=await retry(()=>recordComponent(row,record,runtime,check.base,{original}),options.attempts);
             }catch(error){
               // Keep an existing preview and retry on the next run. Do not count it as recorded.
               entry.failed=true;

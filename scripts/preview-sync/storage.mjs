@@ -71,7 +71,7 @@ export function installed(index,dir=local){
     return true;
   }
   for(const [id,row] of Object.entries(index)){
-    const damaged=!intact(row.file)||row.mode==='adapted'&&(
+    const damaged=!intact(row.file)||(row.mode==='adapted'||row.mode==='reel'&&row.live!=null)&&(
       row.live?.mode!=='native'||!intact(row.live.file)||!Array.isArray(row.live.size)||
       row.live.size.length!==2||!row.live.size.every(v=>Number.isInteger(v)&&v>0&&v<=2048));
     result[id]={...row,damaged,intact:!row.retry&&!damaged};

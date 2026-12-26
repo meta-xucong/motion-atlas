@@ -218,7 +218,7 @@ export const server = http.createServer(async (req, res) => {
       if(!row||!['native','adapted','reel','reference'].includes(row.mode)||!/^p-[a-z0-9_-]+\.(html|jpg|webm|mp4)$/.test(row.file))continue;
       modes[id]=row.mode;
       synced[id]={file:row.file,mode:row.mode,size:row.size,quality:previewQuality(item,row.mode)};
-      if(row.mode==='adapted'&&row.live?.mode==='native'&&/^p-[a-f0-9]{32}\.html$/.test(row.live.file)&&
+      if(['adapted','reel'].includes(row.mode)&&row.live?.mode==='native'&&/^p-[a-f0-9]{32}\.html$/.test(row.live.file)&&
         Array.isArray(row.live.size)&&row.live.size.length===2&&row.live.size.every(v=>Number.isInteger(v)&&v>0&&v<=2048))
         synced[id].live={mode:'native',file:row.live.file,size:row.live.size};
       if(row.note)notes[id]=row.note;

@@ -184,6 +184,12 @@ export async function inspector(browser){
         m.fingerprint=hash(Buffer.from(video.digest)).slice(0,32);
       }
       const staticRef=row.rule.static||['reference','short','still'].includes(mode);
+      // A grid cannot reproduce every gesture (e.g. horizontal swipes).
+      // Component-only installs also run a full-size multi-frame probe.
+      if(mode==='native'&&!m.moved&&row.liveCheck?.changed>=32){
+        m.moved=true;
+        m.changed=row.liveCheck.changed;
+      }
       const issue=(!v||v.mode!==mode&&!(v.mode==='adapted'&&mode==='native'))?'预览未挂载或已回退':
         !v.valid||v.paused||v.video&&(!video||playing[i].paused||playing[i].time===before[i].time||playing[i].decoded<=before[i].decoded)?'视频解码或自动播放失败':!m.visible?'画面空白或对比度过低':
         !staticRef&&!m.moved?'未检测到有效变化':'';

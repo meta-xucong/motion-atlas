@@ -100,6 +100,20 @@ test('hardware filters exclude unresolved cases and distinguish WebGPU, WebGL an
   assert.ok(noGPU.length&&noGPU.every(x=>['DOM','CSS','SVG','Canvas 2D'].includes(materialProfile(x).engine)));
 });
 
+test('a preserved site film with a local component reports the actual view to Codex',async()=>{
+  const id='ac-3d-card',modes={[id]:'reel',interactive:{[id]:true},notes:{[id]:'官网公开演示实录'}};
+  const desk=createHandoff(items,{target:async()=>null,formats:()=>modes});
+  const {ticket}=desk.issue({phase:'recommend',matches:[{id}]},'卡片');
+  for(const mode of ['reel','native']){
+    const {message}=await desk.prepare({ticket,ids:[id],views:{[id]:mode}});
+    const row=JSON.parse(message.split('\n').find(l=>l.startsWith('{'))).候选[0];
+    assert.equal(row.preview,mode==='native'?'官方组件 · 本机运行':'官网实录');
+    assert.equal(row.预览依据,'页面反馈');
+    assert.equal(Boolean(row.演示方式),mode==='reel');
+    assert.equal(row.画面===modes.notes[id],mode==='reel');
+  }
+});
+
 test('legacy recordings are identified as recordings until the user opens a live demo',async()=>{
   const id='tailwind-animate-pulse',original={modes:{[id]:'native'}};
   const modes=defaultModes(original,{[id]:{mode:'native',replay:true}});

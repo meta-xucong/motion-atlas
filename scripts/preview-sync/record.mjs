@@ -15,9 +15,9 @@ export function difference(first,next){
   }
   return pixels;
 }
-export async function recordComponent(row,record,{browser,encoder},base,inspect){
+export async function recordComponent(row,record,{browser,encoder},base,{inspect,original,probe=false}={}){
   const id=row.item.id,mode=actionFor(id);
-  if(!mode||record.mode!=='native'||!encoder)throw Error('组件录制条件不满足');
+  if(!mode||record?.mode!=='native'||!probe&&!original&&!encoder)throw Error('组件录制条件不满足');
   const clip=framing(id,record.size);
   const [width,height]=record.size;
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:clip.width<420?2:1,
@@ -48,6 +48,13 @@ export async function recordComponent(row,record,{browser,encoder},base,inspect)
     const start=Date.now(),frames=[],interval=mode==='gradient'?154:mode==='rays'?195:84;
     for(let i=0;i<34;i++){
       await tick(i);
+      if(row.rule.sample&&(i===2||i===16)){
+        const visible=await f.evaluate(()=>[...document.querySelectorAll('main button,main input,main [role="button"],main [role="tab"]')].every(el=>{
+          const b=el.getBoundingClientRect();
+          return !b.width||!b.height||b.x>=-1&&b.y>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1;
+        }));
+        if(!visible)throw Error('组件的交互控件超出预览边界');
+      }
       frames.push(await page.screenshot({type:'jpeg',quality:92,clip,timeout:fluid?12000:4500}));
       const delta=start+interval*(i+1)-Date.now();
       if(delta>0)await page.waitForTimeout(delta);
@@ -60,12 +67,17 @@ export async function recordComponent(row,record,{browser,encoder},base,inspect)
     const evidence={mode,changed,width:first.width,height:first.height,duration,frames:frames.length,peak:diffs.indexOf(changed)};
     await inspect?.({frames,evidence,frame:f});
     if(diffs.filter(n=>n>=32).length<2)throw Error('目标区域未检测到持续变化');
+    // Only reuse a verified film after the new component itself has moved.
+    // The film will be decoded and checked again before publishing the pair.
+    if(probe)return evidence;
+    if(original)return {mode:'reel',file:original.file,live:record,note:original.note,liveEvidence:evidence,
+      ...(original.evidence?{evidence:original.evidence}:{})};
     const fps=Math.max(3,Math.min(14,Math.round(1000*frames.length/duration)));
     await command(encoder,['-loglevel','error','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0',
       '-an','-threads','2','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v',encoder.includes('ffmpeg-1011')?'libvpx':'libvpx-vp9',
       '-b:v','2100k','-deadline','realtime','-cpu-used','5','-pix_fmt','yuv420p',tmp],{input:Buffer.concat(frames),timeout:30000});
     const ownArt=/-preview-link-card$|^ac-labs-(fey-cards|gta-vi-poster)$/.test(id);
     return {mode:'adapted',file:storeAsset(fs.readFileSync(tmp),'webm'),evidence,live:record,
-      ...(ownArt?{note:'官方组件实录 · 使用本机示例配图'}:{})};
+      ...(row.rule.sample?{note:'官方组件实录 · 本机示例内容'}:ownArt?{note:'官方组件实录 · 使用本机示例配图'}:{})};
   }finally{clearTimeout(timer);await close();if(fs.existsSync(tmp))fs.unlinkSync(tmp)}
 }

@@ -107,10 +107,24 @@ async function registry(row,attempts,force){
   if(!entry)throw Error('官方组件入口不匹配');
   return entry;
 }
-async function theme(source,src){
+const registryHosts={mp:'motion-primitives.com/c',cu:'www.cult-ui.com/r',ac:'ui.aceternity.com/registry'};
+async function sampleRegistry(row,tree,options){
+  const source=row.item.sourceId,[slug,digest]=row.rule.entry;
+  const dest=path.join(tree,'components',slug+'.tsx');
+  if(!options.refresh&&has(dest)&&hash(fs.readFileSync(dest))===digest)return [dest];
+  const url='https://'+registryHosts[source]+'/'+slug+'.json';
+  const bytes=await retry(()=>download(url,1_000_000),options.attempts);
+  const files=JSON.parse(bytes).files;
+  if(!Array.isArray(files)||files.length!==1||typeof files[0].content!=='string'||hash(files[0].content)!==digest)
+    throw Error(slug+' 官方组件版本已变化，需复核');
+  put(dest,files[0].content);
+  return [dest];
+}
+async function theme(source,src,samples){
   const css=read(path.join(here,'frame.css'));
   if(['rb','recharts'].includes(source))return css;
   const paths=src?[path.join(src,'demos'),path.join(src,'registry'),path.join(src,'components')]:[path.join(here,'examples.jsx')];
+  if(samples)paths.push(path.join(here,'samples'));
   // Keep upstream animations in the private build without importing a docs site.
   const globalStyle=source==='magic'?read(path.join(src,'styles/globals.css')):'';
   const animations=globalStyle.match(/@theme inline \{[\s\S]*?^\}/m)?.[0]||'';
@@ -123,10 +137,17 @@ async function theme(source,src){
   const output=path.join(tools,source+'-style.css');
   put(path.join(tools,source+'.css'),sheet);
   await command(process.execPath,[path.join(dir,'@tailwindcss/cli/dist/index.mjs'),'-i',source+'.css','-o',output,'--minify'],{cwd:tools});
-  return read(output)+'\n'+css;
+  return read(output)+'\n'+css+(samples?'\n'+read(path.join(here,'samples/stage.css')):'');
 }
 function dimensions(row){
   const {id,sourceId:s,series}=row.item;
+  if(row.rule.sample){
+    if(id==='ac-lamp')return [820,600];
+    if(id==='magic-safari')return [800,540];
+    if(/tweet-card$/.test(id))return [572,454];
+    if(/(button|moving-border|border-(beam|trail)|disclosure|glow-effect|input|label|dialog|orbs|gooey)$/.test(id))return [480,300];
+    return [660,410];
+  }
   if(id.startsWith('ac-labs-'))return [850,540];
   if(id==='recharts-tiny-line-chart')return [146,90];
   if(id.startsWith('recharts-')&&id.endsWith('-responsive-container'))return [720,486];
@@ -150,12 +171,20 @@ function dimensions(row){
 }
 function plugins(entries,source,tree){
   const lookup=new Map(entries.map(({row,entry})=>[row.item.id,entry]));
+  const samples=entries[0].row.rule.sample;
   const roots=[dir,path.join(root,'node_modules'),here,tree||path.join(work,'registry')];
   return [{name:'atlas-local',setup(b){
     b.onResolve({filter:/^atlas:demos$/},()=>({namespace:'atlas',path:'index'}));
     b.onLoad({filter:/.*/,namespace:'atlas'},()=>({
       contents:'export const demos={'+[...lookup].map(([id,[f,name]])=>
-        JSON.stringify(id)+':()=>import('+JSON.stringify(localPath(f))+').then(m=>m['+JSON.stringify(name)+'])').join(',')+'}',resolveDir:here
+        JSON.stringify(id)+':()=>import('+JSON.stringify(samples?'atlas:sample/'+id:localPath(f))+').then(m=>m['+JSON.stringify(samples?'default':name)+'])').join(',')+'}',resolveDir:here
+    }));
+    b.onResolve({filter:/^atlas:sample\//},args=>({namespace:'sample',path:args.path.slice(13)}));
+    b.onLoad({filter:/.*/,namespace:'sample'},({path:id})=>({
+      contents:'import * as C from '+JSON.stringify(localPath(lookup.get(id)[0]))+';\n'+
+        'import Sample from "./samples/'+source+'.jsx";\n'+
+        'export default function Demo(){return <Sample id={'+JSON.stringify(id)+'} C={C}/>}',
+      loader:'jsx',resolveDir:here
     }));
     b.onResolve({filter:/^@recharts\/devtools$/},()=>({path:path.join(here,'charts.jsx')}));
     b.onResolve({filter:/^next-themes$/},()=>({path:helper}));
@@ -181,6 +210,12 @@ function plugins(entries,source,tree){
         throw Error('禁止从预览目录外导入 '+path.relative(root,file));
       if(tree&&file.startsWith(tree+path.sep)&&/\.tsx?$/.test(file)){
         let code=read(file);
+        // The beams normally start after a random 0–10 s wait. Keep their
+        // original speed and start at staggered points in the same cycle.
+        if(source==='ac'&&path.basename(file)==='background-beams.tsx')
+          code=code.replace('delay: Math.random() * 10,','delay: -(index % 12),');
+        if(source==='ac'&&path.basename(file)==='wobble-card.tsx')
+          code=code.replace('url(/noise.webp)','url(/studio-v2/matter.webp)');
         // The default preview requests an external screenshot API that
         // cannot run in the sandbox. Use the component's own src prop.
         if(source==='au'&&path.basename(file)==='preview-link-card.tsx'){
@@ -245,8 +280,9 @@ async function compile(entries,source,tree,css){
 }
 
 export async function buildComponents(group,options,problem){
-  const source=group[0].item.sourceId,kind=group[0].rule.kind;
+  const source=group[0].item.sourceId,{kind,sample}=group[0].rule;
   const tree=kind==='source'?await sourceTree(source,group.map(row=>row.rule.entry[0]),options):
+    sample&&kind==='registry'?path.join(work,'registry','samples',source):
     ['cu','shadcn'].includes(source)?path.join(work,'registry',source):null;
   const entries=[];
   await parallel(group,Math.min(4,options.jobs+1),async row=>{
@@ -257,14 +293,15 @@ export async function buildComponents(group,options,problem){
         const dest=path.resolve(tree,file);
         if(!dest.startsWith(tree+path.sep)||!has(dest))throw Error('示例路径失效');
         entry=[dest,name];
-      }else if(kind==='registry')entry=await registry(row,options.attempts,options.refresh);
+      }else if(sample)entry=kind==='registry'?await sampleRegistry(row,tree,options):row.rule.entry;
+      else if(kind==='registry')entry=await registry(row,options.attempts,options.refresh);
       else entry=[path.join(here,'examples.jsx'),'default'];
       entries.push({row,entry});
     }catch(e){problem(row,message(e))}
   });
   entries.sort((a,b)=>a.row.item.id.localeCompare(b.row.item.id));
   if(!entries.length)return [];
-  const css=await theme(source,source==='ac'?path.join(work,'registry','ac'):tree);
+  const css=await theme(source,!sample&&source==='ac'?path.join(work,'registry','ac'):tree,sample);
   const output=[];
   // Keep working exports even if one demo requires a framework-specific dependency.
   async function bundle(part){

@@ -1,3 +1,4 @@
+import {sampleGestures} from './samples.mjs';
 // Drive only known, isolated component demos. Never interact with arbitrary pages.
 const actions={
   'rb-click-spark':'spark','tailwind-transition-all':'automatic',
@@ -55,7 +56,7 @@ const extra=new Map([
   ['magic-animated-grid-pattern','automatic'],['magic-warp-background','automatic'],
   ['tailwind-transition-colors','automatic'],['tailwind-transition-opacity','automatic']
 ]);
-export const actionFor=id=>extra.get(id)||recoveryAction(id);
+export const actionFor=id=>sampleGestures.get(id)||extra.get(id)||recoveryAction(id);
 // Crop around small controls before scaling. Never substitute a different animation.
 export function framing(id,size){
   const [width,height]=size;
@@ -98,8 +99,9 @@ export async function perform(frame,page,action,size){
       }
       return samples;
     }
-    const selectors={pagination:'a',radio:'[role=radio],main label',menu:'button',navigation:'button',highlight:'button',replay:'button',
+    const selectors={trigger:'[role=button],main button',dialog:'button',input:'input',label:'label',tweet:'[data-post] a',pagination:'a',radio:'[role=radio],main label',menu:'button',navigation:'button',highlight:'button',replay:'button',
     'toggle-group':'button',slider:'[data-slot=slider-thumb]',switch:'[role=switch]',dock:'[role=toolbar] a, main a, main button',slide:'[data-slot=sliding-text], main .cursor-pointer',context:'[role=button], main > div'};
+    if(action==='dock'&&document.querySelector('main[data-id=mp-dock]'))return find('[role=toolbar] [role=button]').map(el=>coords(el));
     if(action==='preview-link')return find('p .underline').map(el=>coords(el)).filter(center);
     return selectors[action]?find(selectors[action]).map(el=>coords(el)).filter(center):[];
   },action);
@@ -107,6 +109,31 @@ export async function perform(frame,page,action,size){
   return async i=>{
     const t=Math.min(1,Math.max(0,(i-3)/26));
     const two=i===4||i===20;
+    if(action==='across')await mouse.move(cx-w*.34*Math.cos(2*Math.PI*t),cy+Math.sin(7*t)*10);
+    if(action==='glass'&&two)await mouse.click(cx,cy);
+    if(action==='trigger'&&two)await go(targets[0],true);
+    if(action==='dialog'&&i===4)await go(targets[0],true);
+    if(action==='dialog'&&i===23)await frame.locator('[role=dialog] button').click();
+    if(action==='input'||action==='label'){
+      if(i===4)await go(targets[0],true);
+      if(i===7&&!await frame.locator('input:focus').count())throw Error('表单未获得焦点');
+      if(i>=8&&i<14)await page.keyboard.insertText('Studio'[i-8]);
+      if(action==='input'&&i>=14&&i<=24)await mouse.move(cx+(i-19)*28,cy-26);
+      if(i===25)await mouse.click(12,12);
+    }
+    if(action==='tweet'&&two){
+      const strip=frame.locator('[data-post] .snap-x');
+      await strip.hover();
+      await mouse.wheel(i===4?410:-410,0);
+    }
+    if(action==='tweet'&&i===15&&!await frame.locator('[data-post] .snap-x').evaluate(el=>el.scrollLeft>0))
+      throw Error('卡片图片未滚动');
+    if(action==='media'&&i===16&&!await frame.locator('video').evaluate(v=>v.videoWidth>0&&v.currentTime>0&&!v.paused))throw Error('组件视频未播放');
+    if(id==='cu-bg-media'&&(i===19||i===25)){
+      const paused=i===19;
+      await frame.locator(paused?'[aria-label="Pause video"]':'[aria-label="Play video"]').click();
+      if(await frame.locator('video').evaluate(v=>v.paused)!==paused)throw Error('播放控件未响应');
+    }
     if(action==='spark'&&(two||i===12))await mouse.click(cx+(i===12?1:-1)*(i===4?0:w*.09),cy-(i===12?h*.1:0));
     if(action==='press'){
       if(two){await mouse.move(cx,cy);await mouse.down()}

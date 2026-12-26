@@ -27,6 +27,45 @@ test('registry previews are pinned and require a real action, while static desig
   }
 });
 
+test('the 51 local interactions are pinned, included by default and separate from the recovery set',()=>{
+  const all=plan({}),group=plan(argumentsFor(['--interactive']));
+  assert.equal(group.length,51);
+  assert.deepEqual(countBy(group,r=>r.item.sourceId),{ac:16,mp:16,cu:7,au:3,ld:3,magic:6});
+  assert.deepEqual(countBy(group,r=>r.action),{registry:39,package:6,source:6});
+  assert.deepEqual(group.filter(x=>x.rule.static).map(x=>x.item.id),['magic-safari']);
+  assert.deepEqual(all.filter(x=>x.rule.sample),group);
+  const tools=JSON.parse(fs.readFileSync(path.join(root,'scripts/preview-sync/package-lock.json'))).packages;
+  for(const {rule,item,action} of group){
+    assert.equal(actionFor(item.id),rule.static?undefined:rule.sample);
+    assert.equal(recipe({...item,referenceKind:'restricted'}).kind,undefined);
+    if(action==='registry'){
+      assert.equal(item.id,item.sourceId+'-'+rule.entry[0]);
+      assert.match(rule.entry[1],/^[a-f0-9]{64}$/);
+    }
+    if(action==='package'){
+      const dep=item.sourceId==='au'?'@animate-ui/react':rule.entry[0];
+      assert.match(tools['node_modules/'+dep].integrity,/^sha512-/);
+    }
+  }
+  assert.equal(plan(argumentsFor(['--interactive','--sources','au,ld'])).length,6);
+  assert.equal(plan({interactive:true,audit:true}).filter(r=>r.action==='missing').length,51);
+  assert.throws(()=>plan({interactive:true,recovery:true}),/筛选范围为空/);
+});
+
+test('interactive upgrades retain protected installations and resume paired recordings only',()=>{
+  const rows=plan({interactive:true});
+  const installed=Object.fromEntries(rows.map(({item,version,rule})=>[item.id,{
+    version,intact:true,mode:rule.static?'native':'reel',...(!rule.static&&{live:{mode:'native'}})
+  }]));
+  assert(plan({interactive:true},installed).every(r=>r.action==='keep'));
+  delete installed['ac-3d-card'].live;
+  installed['mp-text-roll']={protected:true,mode:'local'};
+  assert.deepEqual(plan({interactive:true},installed).filter(r=>r.action!=='keep').map(r=>r.item.id),['ac-3d-card']);
+  assert(plan({interactive:true,'no-capture':true},installed).every(r=>r.action==='keep'));
+  assert.equal(plan({interactive:true,refresh:true},installed).filter(r=>r.action==='keep').length,1);
+  assert.equal(plan({interactive:true,'no-capture':true}).filter(r=>r.action==='skip').length,0);
+});
+
 test('background media requests bound long transfers and preserve seek offsets',()=>{
   assert.deepEqual(movieRange('bytes=0-'),[0,524287]);
   assert.deepEqual(movieRange('bytes=21040000-'),[21040000,21093316]);
@@ -207,7 +246,8 @@ test('refresh never replaces manually installed previews and limits count only p
   assert.deepEqual(plan({refresh:true},installed,selected).map(x=>x.action),['keep',b.action,c.action]);
   assert.deepEqual(plan({audit:true},installed,selected).map(x=>x.action),['audit','audit','missing']);
   assert.equal(plan({}, {[b.item.id]:{version:'outdated',intact:true}},[b.item])[0].action,b.action);
-  assert.equal(plan({'no-capture':true},{},[items.find(x=>x.id==='ac-aurora-background')])[0].action,'skip');
+  assert.equal(plan({'no-capture':true},{},[items.find(x=>x.id==='ac-aurora-background')])[0].action,'registry');
+  assert.equal(plan({'no-capture':true},{},[items.find(x=>x.id==='ac-sidebar')])[0].action,'skip');
 });
 test('resume checks private asset integrity, nested chunks, missing styles and legacy precedence',t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-cache-'));
@@ -236,6 +276,8 @@ test('resume checks private asset integrity, nested chunks, missing styles and l
   const flagged=installed({one:{...replay.one,retry:true}},dir).one;
   assert(!flagged.intact&&!flagged.damaged);
   write(name,'corrupt');
+  assert(!installed({one:{...replay.one,mode:'reel'}},dir).one.intact);
+  assert(installed({one:{mode:'reel',file:film}},dir).one.intact);
   assert(!installed(replay,dir).one.intact);
   assert(installed(replay,dir).one.damaged);
   assert(!installed(entry,dir).one.intact);
