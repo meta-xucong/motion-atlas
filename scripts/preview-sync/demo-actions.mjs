@@ -1,0 +1,161 @@
+// These public demos need a specific control, a stable crop, or a scrollable
+// viewport. Keep this list separate from the library-wide gesture heuristics.
+const actions=new Map([
+  ['ac-link-preview','link-preview'],
+  ['ac-notch','notch'],
+  ['ac-stateful-button','stateful'],
+  ['ac-block-navbar-with-children','navigation-menu'],
+  ['ac-block-simple-navbar-with-hover-effects','navigation-links'],
+  ['ac-block-ribbon-gradient-shader','ribbon'],
+  ['ac-block-collapsible-sidebar','collapse-sidebar'],
+  ['ac-block-stats-for-changelog','changelog'],
+  ['cu-grid-beam','grid-beam'],
+  ['motion-vgpu-camera','camera'],
+  ['motion-components-scroll-zoom-reveal','zoom-reveal']
+]);
+export const demoAction=id=>actions.get(id);
+
+export async function focusArea(stage,action){
+  if(action==='stateful'){
+    const b=await stage.getByRole('button',{name:'Send message',exact:true}).boundingBox();
+    if(!b)throw Error('示例按钮不可见');
+    return {x:b.x-100,y:b.y-92,width:b.width+200,height:b.height+184};
+  }
+  if(action==='grid-beam'){
+    const grid=stage.locator('section').filter({hasText:'Composed'}).first();
+    const b=await grid.boundingBox();
+    if(!b)throw Error('网格光束示例尚未就绪');
+    return {x:b.x-12,y:b.y-6,width:b.width+24,height:b.height+18};
+  }
+  if(action==='notch'){
+    const bar=stage.getByRole('button',{name:/Background/}).first();
+    const b=await bar.boundingBox();
+    if(!b)throw Error('底部颜色选择器不可见');
+    // Include the notch itself, which sits below a centered square crop.
+    const outer=await stage.boundingBox();
+    const h=Math.min(790,Math.floor(b.y+b.height+22-110));
+    return {x:outer.x,y:b.y+b.height+22-h,width:outer.width,height:h};
+  }
+  if(action==='collapse-sidebar'||action==='ribbon'){
+    const ribbon=action==='ribbon';
+    const target=stage.locator(ribbon?'canvas':'[class~="group/sidebar-btn"]').first();
+    await target.waitFor({state:'visible'});
+    // The docs can scroll back to their header during hydration. Position the
+    // actual shader or the top of the sidebar before the first recorded frame.
+    for(let attempt=0;attempt<4;attempt++){
+      await target.evaluate((node,shader)=>{
+        const b=node.getBoundingClientRect();
+        window.scrollBy({top:b.top-(shader?155:164),behavior:'instant'});
+      },ribbon);
+      await stage.page().waitForTimeout(410);
+      const b=await target.boundingBox(),outer=await stage.boundingBox();
+      if(b&&outer&&Math.abs(b.y-(ribbon?155:164))<16){
+        return {x:outer.x,y:b.y-34,width:outer.width,height:Math.min(806,b.height+30)};
+      }
+    }
+    throw Error('未能稳定定位演示主体');
+  }
+}
+
+export async function demoGesture(page,stage,action,clip,click){
+  const center=async node=>{
+    const b=await node.boundingBox({timeout:3000});
+    if(!b||!b.width||!b.height)throw Error('未找到可见演示控件 '+action);
+    const x=b.x+b.width/2,y=b.y+b.height/2;
+    if(x<clip.x||x>=clip.x+clip.width||y<clip.y||y>=clip.y+clip.height)throw Error('控件超出录制范围 '+action);
+    return {x,y};
+  };
+  const move=async node=>{
+    const {x,y}=await center(node);
+    await page.mouse.move(x,y);
+    // Link Preview follows pointermove relative to the hit anchor.
+    await page.mouse.move(x+3,y,{steps:3});
+  };
+  const button=name=>stage.getByRole('button',{name,exact:true});
+  if(action==='stateful'){
+    // This is an isolated state transition demo, not a messaging form.
+    // Never apply this exception to generic controls or allow network traffic.
+    const demo=button('Send message');
+    const check=async()=>{
+      if(page.url()!=='https://ui.aceternity.com/components/stateful-button'||
+        !await demo.evaluate(n=>n.tagName==='BUTTON'&&!n.form&&!n.closest('a,form')&&!n.disabled))
+        throw Error('未找到独立状态按钮示例');
+    };
+    await check();
+    await move(demo);
+    await page.waitForLoadState('networkidle',{timeout:4800}).catch(()=>{});
+    return async i=>{
+      if(i!==5)return;
+      // Block every request before the click without triggering the site's
+      // offline navigation, which would replace the demo with a blank page.
+      await page.context().route('**/*',route=>route.abort());
+      await check();
+      const point=await center(demo);
+      if(!await demo.evaluate((n,p)=>n.contains(document.elementFromPoint(p.x,p.y)),point))
+        throw Error('状态按钮被遮挡');
+      await click(point);
+    };
+  }
+  if(action==='link-preview'||action==='navigation-menu'||action==='navigation-links'){
+    const links=action==='link-preview';
+    const selector=links?'p a':action==='navigation-menu'?'nav p.cursor-pointer':'a';
+    const labels=links?['Framer Motion','Aceternity UI']:action==='navigation-menu'?['Services','Products']:['Work','Services','Pricing','Contact'];
+    return async i=>{
+      const n=(labels.length===2?[3,16]:[3,10,17,24]).indexOf(i);
+      if(n>=0)await move(stage.locator(selector).filter({hasText:new RegExp('^'+labels[n]+'$')}).filter({visible:true}).first());
+      if(i===30)await page.mouse.move(clip.x+12,clip.y+10);
+    };
+  }
+  if(action==='notch')return async i=>{
+    if(i===3||i===19)await click(await center(stage.getByRole('button',{name:/Background/}).first()));
+    if(i===11||i===27)await click(await center(stage.locator('button').filter({hasText:i===11?/Emerald/:/Rose/}).first()));
+  };
+  if(action==='changelog')return async i=>{
+    if(i===4||i===19)await click(await center(button(i===4?'Aug 2024':'June 2024')));
+  };
+  if(action==='collapse-sidebar'){
+    const sidebar=stage.locator('[class~="group/sidebar-btn"]').first();
+    const initial=await sidebar.boundingBox();
+    return async i=>{
+      if(i===4){
+        await page.mouse.move(initial.x+32,initial.y+88);
+        const toggle=sidebar.locator('[class~="absolute"][class~="-right-2"]:visible').first();
+        await toggle.waitFor({timeout:2600});
+        await click(await center(toggle));
+      }
+      if(i===18&&(await sidebar.boundingBox()).width>initial.width-50)throw Error('侧栏没有收起');
+    };
+  }
+  if(action==='camera'){
+    const canvas=stage.locator('canvas').first();
+    const b=await canvas.boundingBox();
+    if(!b||!await page.evaluate(async()=>!!(await navigator.gpu?.requestAdapter())))throw Error('没有可用的 WebGPU 设备');
+    return async i=>{
+      if(i===3)await click(await center(button('Camera')));
+      if(i>=5&&i<31){
+        const t=(i-5)/25;
+        await page.mouse.move(b.x+b.width*(.5+.32*Math.sin(2*Math.PI*t)),b.y+b.height*(.52+.29*Math.cos(2*Math.PI*t)));
+        if(i===5)await page.mouse.down();
+        if(i===30)await page.mouse.up();
+      }
+    };
+  }
+  if(action==='zoom-reveal'){
+    const img=stage.locator('picture img').first();
+    await img.evaluate(n=>n.decode());
+    const initial=await img.boundingBox();
+    const room=await page.evaluate(()=>document.scrollingElement.scrollHeight-innerHeight);
+    if(!initial||room<30)throw Error('示例缺少滚动空间');
+    return async i=>{
+      if(i===3)await page.mouse.move(clip.width/2,clip.height/2);
+      if(i>=4&&i<=18)await page.mouse.wheel(0,Math.max(4,Math.round(room/18)));
+      if(i===30&&Math.abs((await img.boundingBox()).width-initial.width)<20)throw Error('仪表盘没有缩放');
+    };
+  }
+  if(action==='ribbon'||action==='grid-beam'){
+    // Preserve the native animation. No clicking unrelated site controls or
+    // changing themes while filming.
+    return async()=>{};
+  }
+  throw Error('未知演示动作 '+action);
+}

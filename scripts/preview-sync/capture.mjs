@@ -98,7 +98,19 @@ async function prepare(page,row,attempt){
   }
   // Hydrating docs can reset scroll position after the first scrollIntoView.
   const centered=item.sourceId==='ac'&&item.series!=='interactions';
+  if(item.id==='ac-stateful-button'||item.id==='ac-block-navbar-with-children'){
+    await page.waitForLoadState('networkidle',{timeout:6500}).catch(()=>{});
+    await stage.waitFor({state:'visible'});
+  }
   if(centered&&attempt>1)await page.waitForTimeout(850);
+  // Leave room below the navigation for the full flyout. Hydration replaces
+  // the initial preview wrapper, so size only the mounted demo stage.
+  if(item.id==='ac-block-navbar-with-children'){
+    await stage.evaluate(node=>{
+      node.style.setProperty('min-height','518px','important');
+      node.style.setProperty('align-items','flex-start','important');
+    });
+  }
   if(!full)await positionDemo(stage,page,centered);
   const form=siteAction(item.id)==='fields';
   if(form)await stage.locator('input:visible,textarea:visible').first().waitFor({timeout:6000}).catch(()=>{});
@@ -115,6 +127,7 @@ async function prepare(page,row,attempt){
   let area=await stage.boundingBox();
   const {width:w,height:h}=page.viewportSize();
   if(!area)throw Error('演示区不可见');
+  if(item.id==='ac-block-navbar-with-children'&&area.height<500)throw Error('导航菜单还没有足够的展开空间');
   // Some demos display a single small animated SVG inside a much larger frame.
   const detail=await galleryArea(stage,item.id);
   if(detail){
@@ -153,7 +166,7 @@ async function prepare(page,row,attempt){
       area={x:focus.x-52,y:focus.y-42,width:focus.width+104,height:focus.height+84};
     }
   }
-  const pad=centered?24:2;
+  const pad=['ac-notch','ac-block-ribbon-gradient-shader'].includes(item.id)?2:centered?24:2;
   const device=['magic-android','magic-iphone'].includes(item.id);
   const clip=full?{x:0,y:0,width:w,height:h}:crop(device?{...area,x:area.x-180,width:area.width+360}:area,{width:w,height:h},pad,item.sourceId==='ac'?110:52);
   if(clip.width<80||clip.height<48)throw Error('演示区域过小');
@@ -203,7 +216,11 @@ async function film(page,row,stage,clip,attempt,centered){
       if(a.animationName==='spotlight'){a.currentTime=0;a.play()}
     }
   });
-  const begin=Date.now(),total=row.item.sourceId==='cu'?54:34;
+  // Keep the success checkmark in view after the spinner. Sample the slow
+  // shader over seven seconds at its natural speed rather than a short loop.
+  const ribbon=row.item.id==='ac-block-ribbon-gradient-shader';
+  const interval=ribbon?125:85;
+  const begin=Date.now(),total=ribbon?56:row.item.id==='ac-stateful-button'?74:row.item.sourceId==='cu'?54:34;
   for(let i=0;i<total;i++){
     if(gesture)await gesture(i);
     else{
@@ -243,7 +260,7 @@ async function film(page,row,stage,clip,attempt,centered){
     const shot=await page.screenshot({type:'jpeg',quality:88,clip,timeout:5500});
     if(centered&&!inFrame(await stage.boundingBox(),clip,!documentScroll))throw Error('取景时页面发生偏移');
     frames.push(shot);
-    const pause=begin+85*(i+1)-Date.now();
+    const pause=begin+interval*(i+1)-Date.now();
     if(pause>0)await page.waitForTimeout(pause);
   }
   return {frames,fps:Math.max(6,Math.min(13,Math.round(1000*frames.length/(Date.now()-begin))))};
@@ -277,10 +294,14 @@ export async function capture(row,runtime,options){
     const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
     const shapes=item.id==='cu-svg-shapes-animated';
     const contrast=/^ac-(background-ripple-effect|block-keyboard-illustration|block-footer-with-big-text)$/.test(item.id);
-    const fine=contrast||/^cu-(texture-button|fluted-glass|marketing-feature-code)$/.test(item.id)||item.id==='ac-hover-border-gradient';
-    const dark=shapes||contrast||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
+    const fine=contrast||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
+    const dark=shapes||contrast||item.id==='cu-grid-beam'||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
       /^cu-(texture-card|marketing-feature-code)$/.test(item.id)&&attempt>1;
-    const page=await browser.newPage({viewport:full?{width:840,height:526}:{width:1220,height:960},deviceScaleFactor:shapes||rule.static||fine?2:full||item.sourceId==='magic'?1:.8,
+    const viewport=item.id==='motion-components-scroll-zoom-reveal'?{width:1072,height:482}:
+      item.id==='ac-block-ribbon-gradient-shader'?{width:1840,height:1060}:
+      item.id==='ac-link-preview'?{width:960,height:960}:
+      full?{width:840,height:526}:{width:1220,height:960};
+    const page=await browser.newPage({viewport,deviceScaleFactor:shapes||rule.static||fine?2:full||item.sourceId==='magic'?1:.8,
       colorScheme:dark?'dark':'light',proxy:captureProxy(),
       acceptDownloads:false,serviceWorkers:'block',permissions:[],locale:'en-US',reducedMotion:'no-preference'});
     const close=()=>page.context().close().catch(()=>{});

@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {actionFor,isRecovery,recoveryPages} from './gestures.mjs';
 import {sampleEntries} from './samples.mjs';
 import {pairs} from './pairs.mjs';
+import {demoAction} from './demo-actions.mjs';
 
 export const here=path.dirname(fileURLToPath(import.meta.url));
 export const root=path.resolve(here,'../..');
@@ -127,7 +128,7 @@ export function plan(options,existing={},catalog=items){
     const previous=existing[item.id];
     const recording=rule.kind!=='page'&&actionFor(item.id);
     const trailer=item.sourceId==='motion'&&item.series==='sections';
-    const revision=trailer?6:item.sourceId==='sonner'||recording&&item.id.endsWith('-preview-link-card')?5:recording?4:3;
+    const revision=demoAction(item.id)?7:trailer?6:item.sourceId==='sonner'||recording&&item.id.endsWith('-preview-link-card')?5:recording?4:3;
     const version=hash(JSON.stringify([revision,item.id,item.url,rule,archives[item.sourceId]?.[1]]));
     // A prior --no-capture run has a working component, but no autoplay recording.
     const needsLive=rule.sample||rule.pair;

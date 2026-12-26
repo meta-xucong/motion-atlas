@@ -1,5 +1,6 @@
 // Curated public demo gestures. Positions are relative to the actual mounted
 // stage, not the document. Never submit a form, grant device access or navigate.
+import {demoAction,demoGesture,focusArea} from './demo-actions.mjs';
 const actions=new Map([
   ['dnd-draggable-popup-example','drag-popup'],
   ['ac-sidebar','sidebar'],['ac-tooltip-card','tooltip'],
@@ -39,16 +40,17 @@ const actions=new Map([
   ['shadcn-questionnaire','choice'],['shadcn-ai-model-selector','model'],
   ['shadcn-ai-confirmation','focus-control'],['shadcn-ai-file-tree','disclose']
 ]);
-export const siteAction=id=>actions.get(id)||
+export const siteAction=id=>demoAction(id)||actions.get(id)||
   (/^shadcn-(login|signup)-\d+$/.test(id)?'fields':
    /^shadcn-chart-rad(ar|ial)-/.test(id)?'polar':
    /^shadcn-ai-(plan|queue|reasoning|sources|subagent|test-results|tool)$/.test(id)?'disclose':undefined);
-export const useGraphics=id=>/^cu-(ai-blob-warp|hero-|halo-|prompt-composer|bg-media)/.test(id)||
+export const useGraphics=id=>id==='motion-vgpu-camera'||/^cu-(ai-blob-warp|hero-|halo-|prompt-composer|bg-media)/.test(id)||
   /^ac-.*(shader|dither|scales|ascii-art|chromatic-image|vortex|canvas|3d-globe|background-boxes|wavy-background|glowing-effect|background-cubes-grid|bento-grid)/.test(id);
 
 // Large demo galleries often have controls in the first section, well above
 // the centre of the full page. Keep controls and what they change together.
 export async function galleryArea(stage,id){
+  if(demoAction(id))return focusArea(stage,demoAction(id));
   const hero=/^cu-hero-(color-panels|dithering|heatmap|liquid-metal|static-radial-gradient)$/.test(id);
   const top=/^cu-(color-picker|bg-image-texture|expandable|feature-sticky-section|dither-image|gradient-heading)$/.test(id);
   const corner=id==='cu-family-button';
@@ -110,6 +112,7 @@ export async function publicGesture(page,stage,id,clip){
     await page.mouse.click(p.x,p.y);
   };
   const text=re=>targets.find(t=>re.test(t.text));
+  if(demoAction(id))return demoGesture(page,stage,action,clip,click);
   const polar=action==='polar'?await stage.locator('svg.recharts-surface').first().boundingBox():null;
   const handle=action==='resize'?await stage.locator('[data-slot=resizable-handle],[role=separator]').first().boundingBox():null;
   // These standalone documentation buttons open example dialogs. Disable
