@@ -1,4 +1,5 @@
 import {hash} from './plan.mjs';
+import {pairs} from './pairs.mjs';
 import {download,load,retry,storeAsset} from './storage.mjs';
 
 // Read the upstream catalogue as data only. Keep downloaded footage private.
@@ -110,7 +111,20 @@ export async function publicTrailer(page,{rule,item}){
   return {...clip(data,'mp4'),note:'官网公开预告片 · 交互版本需授权'};
 }
 export async function officialClip({item,rule},options,proxy){
-  if(rule.kind!=='page'||rule.static||rule.skip||item.referenceKind==='restricted')return;
+  if(rule.static||rule.skip||item.referenceKind==='restricted')return;
+  if(rule.pair?.movie&&item.sourceId==='rb'&&rule.kind==='registry'){
+    if(rule.pair!==pairs.get(item.id)||item.url!=='https://www.reactbits.dev/backgrounds/'+item.id.slice(3))return;
+    // Accept only the exact bytes reviewed for this component.
+    const {movie,digest}=rule.pair;
+    const media=await retry(async attempt=>{
+      const base=attempt%2?'https://www.reactbits.dev':source+'/public';
+      const bytes=await download(base+'/assets/video/'+movie+'.webm',8_000_000,16000);
+      if(!webm(bytes)||hash(bytes)!==digest)throw Error('官方视频校验失败');
+      return bytes;
+    },options.attempts);
+    return clip(media,'webm');
+  }
+  if(rule.kind!=='page')return;
   if(item.sourceId==='motion'&&item.series==='examples'){
     const match=rule.view.match(/^https:\/\/examples\.motion\.dev\/(react|js|vue|svelte)\/([a-z0-9-]+)\?chrome=hidden$/);
     if(!match||item.url!=='https://motion.dev/examples/'+match[1]+'-'+match[2])return;

@@ -90,6 +90,10 @@ node server.mjs
 
 全量部署优先处理这批 **76 段动效和 1 项静态参考**，再继续其余目录。首次补齐要下载依赖、浏览器和官方示例，并逐批录制公开演示，可能耗时数小时。中断后再次启动工作台即可续跑。官网素材只保存在本机，未通过检查的案例保留原有预览或原创示意。详见[安装范围、命令与验收报告](docs/local-previews.md)。
 
+### 自动播放与试用组件
+
+执行 `npm ci` 和 `npm start` 后，后台还会自动处理 [Hyperspeed](http://127.0.0.1:4174/?case=rb-hyperspeed)、[Liquid Ether](http://127.0.0.1:4174/?case=rb-liquid-ether)、[Halo Toast](http://127.0.0.1:4174/?case=cu-halo-toast) 和 [Progress](http://127.0.0.1:4174/?case=shadcn-progress)。安装完成后卡片自动播放，放大并点「试用组件」即可操作，点「播放实录」返回。更新时保留本机的 `.local-motion/`，重启独立工作台即可。见[四项验收和重试](docs/local-previews.md#四项自动播放与交互验收)。
+
 ### 只补录这 77 项
 
 更新或解压仓库后，在项目根目录运行以下命令。已安装的用户请保留原来的 `.local-motion/` 目录。

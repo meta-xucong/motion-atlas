@@ -239,9 +239,9 @@ test('untrusted origins and unknown selectors do not become download instruction
   assert.equal(validFile('p-xx.js?bad'),false);
 });
 test('refresh never replaces manually installed previews and limits count only pending work',()=>{
-  const [a,b,c]=plan({}).filter(r=>r.item.sourceId==='rb');
+  const [a,b,c]=plan({ids:new Set(['rb-click-spark','rb-hyperspeed','rb-liquid-ether'])});
   const selected=[a,b,c].map(x=>x.item);
-  const installed={[a.item.id]:{protected:true},[b.item.id]:{version:b.version,intact:true}};
+  const installed={[a.item.id]:{protected:true},[b.item.id]:{version:b.version,intact:true,mode:'reel',live:{mode:'native'}}};
   assert.deepEqual(plan({limit:1},installed,selected).map(x=>x.item.id),[c.item.id]);
   assert.deepEqual(plan({refresh:true},installed,selected).map(x=>x.action),['keep',b.action,c.action]);
   assert.deepEqual(plan({audit:true},installed,selected).map(x=>x.action),['audit','audit','missing']);

@@ -1,4 +1,5 @@
 import {sampleGestures} from './samples.mjs';
+import {pairs} from './pairs.mjs';
 // Drive only known, isolated component demos. Never interact with arbitrary pages.
 const actions={
   'rb-click-spark':'spark','tailwind-transition-all':'automatic',
@@ -41,12 +42,12 @@ export const isRecovery=id=>Boolean(recoveryAction(id)||recoveryPages.has(id));
 // These need a longer observation window, a precise hover target or a
 // high-resolution recording. Keep the original recovery group stable.
 const extra=new Map([
-  ['rb-liquid-ether','sweep'],['au-icon-lucide-headphones','pulse'],['ac-moving-line','wheel'],
+  ['au-icon-lucide-headphones','pulse'],['ac-moving-line','wheel'],
   ['ac-labs-fey-cards','sweep'],['ac-labs-gooey-dropdown','menu'],
   ['ac-labs-interface-crafts-cards','menu'],['ac-labs-svg-path-morphing','play'],
   ['ac-labs-gta-vi-poster','enter'],['ac-labs-wispr-flow-text-animation','replay'],
-  ['shadcn-toast','menu'],['shadcn-skeleton','automatic'],['shadcn-progress','enter'],
-  ['cu-security-checkpoint','enter'],['cu-stripe-bg-guides','automatic'],['cu-halo-toast','menu'],
+  ['shadcn-toast','menu'],['shadcn-skeleton','automatic'],
+  ['cu-security-checkpoint','enter'],['cu-stripe-bg-guides','automatic'],
   ['au-primitives-radix-ui-navigation-menu','menu'],
   ['au-primitives-base-ui-preview-link-card','preview-link'],
   ['au-primitives-radix-ui-preview-link-card','preview-link'],
@@ -56,7 +57,7 @@ const extra=new Map([
   ['magic-animated-grid-pattern','automatic'],['magic-warp-background','automatic'],
   ['tailwind-transition-colors','automatic'],['tailwind-transition-opacity','automatic']
 ]);
-export const actionFor=id=>sampleGestures.get(id)||extra.get(id)||recoveryAction(id);
+export const actionFor=id=>pairs.get(id)?.action||sampleGestures.get(id)||extra.get(id)||recoveryAction(id);
 // Crop around small controls before scaling. Never substitute a different animation.
 export function framing(id,size){
   const [width,height]=size;
@@ -109,6 +110,11 @@ export async function perform(frame,page,action,size){
   return async i=>{
     const t=Math.min(1,Math.max(0,(i-3)/26));
     const two=i===4||i===20;
+    if(action==='boost'){
+      if(i===3){await mouse.move(cx,cy);await mouse.down()}
+      if(i>3&&i<23)await mouse.move(cx+w*.18*Math.sin(t*6),cy);
+      if(i===23)await mouse.up();
+    }
     if(action==='across')await mouse.move(cx-w*.34*Math.cos(2*Math.PI*t),cy+Math.sin(7*t)*10);
     if(action==='glass'&&two)await mouse.click(cx,cy);
     if(action==='trigger'&&two)await go(targets[0],true);

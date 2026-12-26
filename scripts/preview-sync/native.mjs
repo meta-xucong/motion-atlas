@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {build} from 'esbuild';
 import {work,here,root,assets,hash} from './plan.mjs';
-import {sourceTree,command,download,tools,storeAsset,put,has,retry,parallel,message,mkdir} from './storage.mjs';
+import {sourceTree,command,download,tools,storeAsset,put,has,retry,parallel,message,mkdir,load} from './storage.mjs';
+import {captureProxy} from './capture.mjs';
 
 const read=file=>fs.readFileSync(file,'utf8');
 const dir=path.join(tools,'node_modules');
@@ -10,6 +11,22 @@ const helper=path.join(here,'helpers.jsx');
 const runtime=path.join(here,'frame.jsx');
 const localPath=p=>p.split(path.sep).join('/');
 const extensions=['','.tsx','.ts','/index.tsx','/index.ts','.jsx','.js'];
+// A direct fetch can fail on networks where the browser needs HTTPS_PROXY.
+// Retry only pinned, public registry URLs in a disposable, signed-out context.
+async function registryBytes(url,attempts,pinned=false){
+  const proxy=pinned&&captureProxy();
+  return retry(async attempt=>{
+    if(!proxy||attempt%2)return download(url,1_000_000);
+    const client=await load('playwright-core').request.newContext({proxy});
+    try{
+      const r=await client.get(url,{timeout:20000,maxRedirects:0});
+      if(!r.ok())throw Error('HTTP '+r.status());
+      const data=await r.body();
+      if(data.length>1_000_000)throw Error('注册表资源过大');
+      return data;
+    }finally{await client.dispose()}
+  },attempts);
+}
 async function shadcnEntry([name,component,demo],attempts,force){
   const style=name==='toast'?'new-york':'new-york-v4';
   const base=path.join(work,'registry','shadcn','registry',style);
@@ -18,7 +35,7 @@ async function shadcnEntry([name,component,demo],attempts,force){
     const cache=path.join(work,'cache','shadcn-'+slug+'.json');
     let data=!force&&has(cache)?fs.readFileSync(cache):null;
     if(!data||hash(data)!==checksum){
-      data=await retry(()=>download('https://ui.shadcn.com/r/styles/'+style+'/'+slug+'.json',1_000_000),attempts);
+      data=await registryBytes('https://ui.shadcn.com/r/styles/'+style+'/'+slug+'.json',attempts,name==='progress');
       if(hash(data)!==checksum)throw Error(slug+' 官方组件版本已变化');
       put(cache,data);
     }
@@ -42,7 +59,7 @@ async function cultEntry([name,checksum],attempts,force){
   const cache=path.join(work,'cache','cu-'+name+'.json');
   let data=!force&&has(cache)?fs.readFileSync(cache):null;
   if(!data||hash(data)!==checksum){
-    data=await retry(()=>download('https://www.cult-ui.com/r/'+name+'.json',1_000_000),attempts);
+    data=await registryBytes('https://www.cult-ui.com/r/'+name+'.json',attempts,name==='halo-toast');
     if(hash(data)!==checksum)throw Error(name+' 官方组件版本已变化');
     put(cache,data);
   }
@@ -90,8 +107,9 @@ async function registry(row,attempts,force){
   }
   const jsonFile=path.join(work,'cache',name+'.json');
   const url='https://www.reactbits.dev/r/'+name+'-JS-CSS.json';
-  if(force||!has(jsonFile)){
-    const data=await retry(()=>download(url,4000000),attempts);
+  if(force||!has(jsonFile)||checksum&&hash(fs.readFileSync(jsonFile))!==checksum){
+    const data=checksum?await registryBytes(url,attempts,true):await retry(()=>download(url,4000000),attempts);
+    if(checksum&&hash(data)!==checksum)throw Error(name+' 官方组件版本已变化');
     if(!Array.isArray(JSON.parse(data).files))throw Error('官方注册表返回无效');
     put(jsonFile,data);
   }

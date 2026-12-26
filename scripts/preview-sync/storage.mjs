@@ -4,7 +4,8 @@ import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {hash,here,local,work,assets,archives} from './plan.mjs';
+import {hash,here,local,work,assets,archives,items} from './plan.mjs';
+import {pairs} from './pairs.mjs';
 
 export const tools=path.join(work,'tools');
 export const load=createRequire(path.join(tools,'package.json'));
@@ -79,9 +80,29 @@ export function installed(index,dir=local){
   const classic=path.join(dir,'build'),real=path.join(dir,'real','public');
   if(has(path.join(classic,'preview.js')))for(const id of json(path.join(classic,'manifest.json')).ids||[])
     result[id]={protected:true,mode:result[id]?.preferRecording&&result[id].intact?result[id].mode:'local'};
-  if(has(path.join(real,'player.js')))for(const [id,mode] of Object.entries(json(path.join(real,'catalog.json')).modes||{}))
-    result[id]={protected:true,mode:result[id]?.preferRecording&&result[id].intact?result[id].mode:mode};
+  if(has(path.join(real,'player.js'))){
+    const spec=json(path.join(real,'spec.json'));
+    for(const [id,mode] of Object.entries(json(path.join(real,'catalog.json')).modes||{})){
+      const prior=result[id],demo=spec[id];
+      const active=prior?.preferRecording&&prior.intact;
+      // Only extend known video-only exports. A manually paired preview, a
+      // classic component or a custom player remains owned by its installer.
+      if(pairs.has(id)&&!prior?.protected&&['film','reel'].includes(mode)&&demo?.mode===mode&&
+         !demo.liveComponent&&!demo.replay&&demo.film==='webm'&&demo.src===items.find(x=>x.id===id)?.url){
+        if(active&&!prior.managedPair)result[id]={...prior,protected:true};
+        else result[id]={...(active?prior:{mode}),legacy:true};
+      }else result[id]={protected:true,mode:active?prior.mode:mode};
+    }
+  }
   return result;
+}
+export function legacyClip(id,dir=local){
+  if(!pairs.has(id)||id==='cu-halo-toast')return;
+  const file=path.join(dir,'real','public','h-'+id+'.webm');
+  if(!has(file)||fs.statSync(file).size>8_000_000)return;
+  const bytes=fs.readFileSync(file);
+  if(bytes.length<=1024||bytes.readUInt32BE(0)!==0x1a45dfa3)return;
+  return bytes;
 }
 export const validFile=file=>typeof file==='string'&&/^p-[a-z0-9_-]+\.(html|js|css|jpg|webm|mp4)$/i.test(file);
 export function storeAsset(body,ext){

@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {actionFor,isRecovery,recoveryPages} from './gestures.mjs';
 import {sampleEntries} from './samples.mjs';
+import {pairs} from './pairs.mjs';
 
 export const here=path.dirname(fileURLToPath(import.meta.url));
 export const root=path.resolve(here,'../..');
@@ -90,7 +91,9 @@ export function recipe(item){
     if(!story||!/^[a-z0-9-]+$/.test(story))throw Error('无效 Storybook 案例');
     view='https://main--5fc05e08a4a65d0021ae0bf2.chromatic.com/iframe.html?id='+story+'&viewMode=story';
   }
-  return {kind,entry,view,static:referenceKind==='static'};
+  const pair=kind==='registry'&&id.startsWith(source+'-')&&pairs.get(id);
+  if(pair?.registry)entry.push(pair.registry);
+  return {kind,entry,view,static:referenceKind==='static',...(pair&&{pair})};
 }
 
 export function argumentsFor(argv){
@@ -113,6 +116,9 @@ export function argumentsFor(argv){
   if(parsed.audit&&parsed.refresh)throw Error('验收和刷新不能同时使用');
   return parsed;
 }
+// Keep the four pairs in the same standalone bundles for a full deployment
+// and for targeted retries, ahead of large unrelated source queues.
+export const installBatch=row=>isRecovery(row.item.id)?0:row.rule.pair?1:2;
 export function plan(options,existing={},catalog=items){
   const rows=catalog.filter(x=>(!options.recovery||isRecovery(x.id))&&(!options.interactive||sampleEntries.has(x.id))&&
     (!options.ids||options.ids.has(x.id))&&(!options.sources||options.sources.has(x.sourceId))).map(item=>{
@@ -124,18 +130,19 @@ export function plan(options,existing={},catalog=items){
     const revision=trailer?6:item.sourceId==='sonner'||recording&&item.id.endsWith('-preview-link-card')?5:recording?4:3;
     const version=hash(JSON.stringify([revision,item.id,item.url,rule,archives[item.sourceId]?.[1]]));
     // A prior --no-capture run has a working component, but no autoplay recording.
-    const paired=rule.sample&&previous?.mode==='reel'&&previous.live?.mode==='native';
+    const needsLive=rule.sample||rule.pair;
+    const paired=needsLive&&previous?.mode==='reel'&&previous.live?.mode==='native';
     const needsVideo=recording&&!options['no-capture']&&previous?.mode!=='adapted'&&!paired;
     // A component-only run must not replace an already working film.
-    const preserve=rule.sample&&options['no-capture']&&previous?.intact&&['reel','adapted'].includes(previous.mode);
-    const missingSample=rule.sample&&previous?.mode!=='native'&&previous?.live?.mode!=='native';
-    const keep=previous&&(previous.protected||preserve||(!options.refresh&&!missingSample&&!needsVideo&&previous.version===version&&previous.intact));
+    const preserve=needsLive&&options['no-capture']&&(previous?.legacy||previous?.intact&&['reel','adapted'].includes(previous.mode));
+    const missingLive=needsLive&&previous?.mode!=='native'&&previous?.live?.mode!=='native';
+    const keep=previous&&(previous.protected||preserve||(!options.refresh&&!missingLive&&!needsVideo&&previous.version===version&&previous.intact));
     const action=options.audit?(previous?'audit':'missing'):keep?'keep':rule.skip?'skip':
       options['no-capture']&&rule.kind==='page'?'skip':rule.kind;
     return {item,rule,version,action,previous};
   });
   if(!rows.length)throw Error('筛选范围为空');
-  if(!options.audit)rows.sort((a,b)=>Number(isRecovery(b.item.id))-Number(isRecovery(a.item.id)));
+  if(!options.audit)rows.sort((a,b)=>installBatch(a)-installBatch(b));
   if(!options.limit)return rows;
   return rows.filter(r=>!['skip','keep','missing'].includes(r.action)).slice(0,options.limit);
 }
