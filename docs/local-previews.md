@@ -108,6 +108,19 @@ npm run audit:local -- --ids rb-hyperspeed,rb-liquid-ether,cu-halo-toast,shadcn-
 
 录制官网时，独立浏览器会读取 `HTTPS_PROXY` 和 `NO_PROXY`（也支持小写）。仅接受不带账号、密码和路径的 HTTP 或 HTTPS 代理地址。本地预览不使用该代理。大文件下载期间每分钟显示进度。8 个图表示例优先从固定版本逐个获取并校验，遇到限流等问题会尝试完整快照。
 
+## 定向复验交互实录
+
+普通启动已包含下列 11 项。更新后保留 `.local-motion/`，重启独立工作台即可重试缺失或过期的自动录制。已有的手工实录和定制组件会保留。需要单独检查时，先暂停后台补齐，在项目根目录运行以下命令。
+
+```sh
+npm run setup:local -- --ids ac-link-preview,ac-notch,ac-stateful-button,ac-block-navbar-with-children,ac-block-simple-navbar-with-hover-effects,ac-block-ribbon-gradient-shader,ac-block-collapsible-sidebar,ac-block-stats-for-changelog,cu-grid-beam,motion-vgpu-camera,motion-components-scroll-zoom-reveal
+npm run audit:local -- --ids ac-link-preview,ac-notch,ac-stateful-button,ac-block-navbar-with-children,ac-block-simple-navbar-with-hover-effects,ac-block-ribbon-gradient-shader,ac-block-collapsible-sidebar,ac-block-stats-for-changelog,cu-grid-beam,motion-vgpu-camera,motion-components-scroll-zoom-reveal
+```
+
+复核时留意链接浮窗和导航子菜单是否完整展开，侧栏是否收起，颜色和月份是否切换，状态按钮是否从加载转为成功。录制器只在指定的独立示例里触发状态按钮，点击前拦截网络请求。网格光束和渐变色带保留原速播放。相机需要浏览器提供可用的 WebGPU 设备，滚动缩放示例需要原站图片正常加载。
+
+这批案例提供可自动播放的官网实录。真实媒体只生成在本机。原站不可访问、设备不支持或画面验收失败时，查看本地报告，解决问题后重试。公开仓库继续提供原创示意。
+
 ## 处理范围
 
 | 来源 | 获取方式 |
