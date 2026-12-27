@@ -78,11 +78,14 @@ export async function inspector(browser){
   process.env.MOTION_CODEX_THREAD_ID='unbound';
   process.env.MOTION_DIAGNOSTICS='off';
   const {server,inspectionPreviews,previewPrefix}=await import('../../server.mjs');
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+  await new Promise((resolve,reject)=>{
+    server.once('error',reject);
+    server.listen(0,'127.0.0.1',()=>{server.off('error',reject);resolve()});
+  });
   const url='http://127.0.0.1:'+server.address().port;
-  async function newPlayer(){
+  async function newPlayer(timeout=12500){
     const page=await browser.newPage({viewport:{width:960,height:624},reducedMotion:'no-preference'});
-    page.setDefaultTimeout(12500);
+    page.setDefaultTimeout(timeout);
     return page;
   }
   let page=await newPlayer();
@@ -222,7 +225,7 @@ export async function inspector(browser){
       // sample. Discard it and rerun all checks once, without redownloading.
       if(error.name!=='TimeoutError'||!browser.isConnected())throw error;
       await page.close().catch(()=>{});
-      page=await newPlayer();
+      page=await newPlayer(30000);
       return inspect(group);
     }
   }

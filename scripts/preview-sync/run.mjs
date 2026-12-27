@@ -13,9 +13,9 @@ import {allowPageFallback,retryPreviews} from './retries.mjs';
 
 const background=process.env.MOTION_PREVIEW_WORKER==='1'&&typeof process.send==='function';
 let stage='checking',nextSpaceCheck=0,snapshot={};
-function notify(state){
+function notify(state,longVideo=false){
   stage=state;
-  if(background&&process.connected)process.send({type:'preview-progress',status:{state,...snapshot}},()=>{});
+  if(background&&process.connected)process.send({type:'preview-progress',longVideo,status:{state,...snapshot}},()=>{});
 }
 if(background){
   // The listening workbench owns this process. An abrupt exit also closes
@@ -103,7 +103,18 @@ async function main(){
   });
   checkpoint();
   if(!todo.length){finish();return}
-  let runtime,check;
+  let runtime,check,recorded=0;
+  async function renewBrowser(pause=0){
+    await check.close();
+    check=null;
+    await runtime.close();
+    runtime=null;
+    if(pause)await sleep(pause);
+    await yieldToWorkbench();
+    runtime=await browserTools(true);
+    check=await inspector(runtime.browser);
+    recorded=0;
+  }
   const waiting=new Map(),reasons=new Map();
   const issue=(row,why,error)=>{
     const id=row.item.id;
@@ -246,11 +257,16 @@ async function main(){
     if(queue.length)console.log('准备检查公开演示 '+queue.length+' 项');
     for(let i=0;i<queue.length;i+=jobs){
       await yieldToWorkbench();
+      // Long first-time launches exercise more than a thousand independent
+      // pages. Recycle the isolated browser between completed checkpoints.
+      if(background&&recorded>=120)await renewBrowser();
+      if(background&&queue[i].item.id==='cu-bg-media')notify(stage,true);
       const group=[];
       await parallel(queue.slice(i,i+jobs),jobs,async row=>{
         try{group.push({row,record:await capture(row,runtime,settings)})}
         catch(error){captureFailed(row,error)}
       });
+      recorded+=jobs;
       await accept(group,false);
       // The official video can be unavailable to this browser or have no
       // observable motion. Try the real demo and run the same checks again.
@@ -281,14 +297,7 @@ async function main(){
       notify('recovering');
       checkpoint();
       console.log('自动重试第 '+round+' 轮 · '+queue.length+' 项');
-      await check.close();
-      check=null;
-      await runtime.close();
-      runtime=null;
-      await sleep(round===1?1500:5000);
-      await yieldToWorkbench();
-      runtime=await browserTools(true);
-      check=await inspector(runtime.browser);
+      await renewBrowser(round===1?1500:5000);
       for(const batch of new Set(queue.map(installBatch)))
         await processBatch(queue.filter(row=>installBatch(row)===batch),round);
     });
