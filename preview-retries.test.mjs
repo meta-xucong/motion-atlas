@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {plan} from './scripts/preview-sync/plan.mjs';
-import {retryPages} from './scripts/preview-sync/retries.mjs';
+import {allowPageFallback,retryPreviews} from './scripts/preview-sync/retries.mjs';
+import {chartFiles} from './scripts/preview-sync/storage.mjs';
 import {demoGesture,hasEntrance,pixelCanvasReady,waitForPixelCanvas} from './scripts/preview-sync/demo-actions.mjs';
 import {carouselGesture} from './scripts/preview-sync/carousel.mjs';
 
@@ -20,7 +21,7 @@ test('all thirteen failed public demos can recover, including post-encode and tr
   assert.equal(rows.length,13);
   assert.ok(rows.every(row=>row.action==='page'&&!row.rule.static));
   const remaining=[...ids].slice(-3),calls=[];
-  await retryPages(rows,{attempts:3},report,async (queue,round)=>{
+  await retryPreviews(rows,{attempts:3},report,async (queue,round)=>{
     calls.push(list(queue));
     for(const id of list(queue)){
       report.entries[id]=round===1&&remaining.includes(id)?failure('decoder'):{status:'installed'};
@@ -40,7 +41,7 @@ test('retries honor scope, protection, authorization and budget, leaving persist
   rows[2].previous={protected:true};
   rows[3].action='keep';
   const calls=[];
-  await retryPages(rows,{attempts:3},report,async (queue,round)=>{
+  await retryPreviews(rows,{attempts:3},report,async (queue,round)=>{
     calls.push(list(queue));
     if(round===1)report.entries[e].permanent=true;
   });
@@ -55,9 +56,46 @@ test('no extra browser or re-recording for audit, no-capture, single attempt or 
   const rows=plan({ids});
   for(const options of [{audit:true},{'no-capture':true},{attempts:1},{}]){
     const report={entries:Object.keys(options).length?entries():{}};
-    await retryPages(rows,options,report,assert.fail);
+    await retryPreviews(rows,options,report,assert.fail);
     assert.equal(report.retries,undefined);
   }
+});
+
+test('all chart files, shared controls and license are individually pinned to the catalog revision',()=>{
+  const files=recovery=>plan({recovery,sources:new Set(['recharts'])}).map(r=>r.rule.entry[0]);
+  const full=chartFiles(files(false)),subset=chartFiles(files(true));
+  assert.equal(full.length,120);
+  assert.equal(subset.length,9);
+  assert.equal(subset[0][0],'LICENSE');
+  assert.equal(full.filter(([name])=>name.startsWith('components/Shared/levers/')).length,7);
+  assert.ok(full.every(([file,sha])=>/^(LICENSE|[a-zA-Z0-9_/-]+\.tsx)$/.test(file)&&/^[a-f0-9]{64}$/.test(sha)));
+  assert.equal(chartFiles(['../LICENSE']),undefined);
+  assert.equal(chartFiles(['constructor']),undefined);
+});
+
+test('a recording cannot displace a recoverable interactive component during retries',()=>{
+  assert.equal(allowPageFallback({attempts:3},{}),false);
+  assert.equal(allowPageFallback({attempts:3},{retries:[{}]}),false);
+  assert.equal(allowPageFallback({attempts:3},{retries:[{},{}]}),true);
+  assert.equal(allowPageFallback({attempts:1},{}),true);
+  assert.equal(allowPageFallback({attempts:1,audit:true},{}),false);
+  assert.equal(allowPageFallback({attempts:1,'no-capture':true},{}),false);
+});
+
+test('recover an interrupted source download and failed component checks with the original build plan',async()=>{
+  const charts=plan({recovery:true,sources:new Set(['recharts'])});
+  assert.equal(charts.length,8);
+  assert.ok(charts.every(r=>r.action==='source'));
+  const other=plan({ids:new Set(['ac-moving-line','embla-wheel-gestures','ac-pixelated-canvas'])});
+  assert.deepEqual(new Set(other.map(r=>r.action)),new Set(['registry','package','page']));
+  const rows=[...charts,...other],calls=[];
+  const report={entries:Object.fromEntries(list(rows).map(id=>[id,failure('terminated')]))};
+  await retryPreviews(rows,{attempts:3},report,async queue=>{
+    calls.push(list(queue));
+    for(const id of list(queue))report.entries[id]={status:'installed'};
+  });
+  assert.deepEqual(calls,[list(rows)]);
+  assert.equal(report.retries[0].previous[charts[0].item.id],'terminated');
 });
 
 const clip={x:0,y:0,width:750,height:620};

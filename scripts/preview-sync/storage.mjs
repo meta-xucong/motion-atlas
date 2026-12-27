@@ -163,36 +163,66 @@ export async function download(url,maxBytes,timeout=20000){
   return Buffer.concat(chunks);
 }
 
-// These examples have no relative imports. Fetch the exact files and license from
-// the pinned revision instead of transferring the 133 MB gallery for eight charts.
-const chartFiles={
-  'LICENSE':'2d3aa48a8d1d3b93093680e8e68d3a64cfb590c3ade377ffcaefc69dac7c2ce5',
-  'docs/exampleComponents/ResponsiveContainer/ResponsiveContainerExample.tsx':'7bc7e6fbb4b3befe64783b13ab3ed335ab28723713b02dab7d0d88697a07645c',
-  'docs/exampleComponents/ResponsiveContainer/ComposedResponsiveContainer.tsx':'c9c30453bc48cff24c2be76d2ae30b02ee7720354a027e0791f56073aa86ce99',
-  'docs/exampleComponents/ResponsiveContainer/PieResponsiveContainer.tsx':'e97ec8e9212704588794d12a05eff112fa4a0b081300b61f8d62f75d1f81b000',
-  'docs/exampleComponents/ScatterChart/ScatterChartPerformance.tsx':'f54b6024ada4f27fb06633d6bb63f93a19603b2db750e5bab8c1886fcd7db482',
-  'docs/exampleComponents/ScatterChart/ScatterChartWithCells.tsx':'23d998b1fb0614088c49e2476c4febd9a80835037d2d99d9305dc4a9759c39aa',
-  'docs/exampleComponents/SunburstChart/SunburstChartExample.tsx':'541b4516b6b343ac511692f733a1f506186cd2135635ad6061e18db3ea351507',
-  'docs/exampleComponents/SunburstChart/SunburstChartThemeColors.tsx':'1b294f53220f962a1a0b29b9dccfa7ffb7b13c8ba33a428b5a8ef335329198a9',
-  'docs/exampleComponents/LineChart/TinyLineChart.tsx':'ec6fb1ce53f072e266e042a5b80ad2dddc97844b00b01e9859e2d5b737f13d34'
-};
+// Use the same fixed GitHub URL and digest with both transports. Node's fetch
+// and the system curl can have different proxy and connection behaviour.
+async function githubBytes(url,limit,seconds,system){
+  if(system){
+    const tmp=path.join(work,randomUUID()+'.tmp');
+    try{
+      await command('curl',['-q','--fail','--silent','--show-error','--proto','=https','--connect-timeout','18',
+        '--speed-limit','1024','--speed-time','45','--max-time',String(seconds),'--max-filesize',String(limit),'-o',tmp,url],
+        {timeout:seconds*1000+10000});
+      if(fs.statSync(tmp).size>limit)throw Error('下载内容过大');
+      return fs.readFileSync(tmp);
+    }catch(error){if(error.code!=='ENOENT')throw error}
+    finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp)}
+  }
+  return download(url,limit,seconds*1000);
+}
+
+// A fixed digest for each entry and its shared controls avoids downloading
+// the 133 MB documentation archive for 316 KB of chart sources.
+const charts=json(path.join(here,'recharts-digests.json'));
+export function chartFiles(files){
+  if(charts.revision!==archives.recharts[1]||!files.every(file=>Object.hasOwn(charts.files,file)))return;
+  const shared=files.some(f=>!simpleCharts.has(f))?
+    Object.keys(charts.files).filter(f=>f.startsWith('components/Shared/levers/')):[];
+  return [...new Set(['LICENSE',...files,...shared])].map(file=>[file,charts.files[file]]);
+}
+const simpleCharts=new Set([
+  'docs/exampleComponents/ResponsiveContainer/ResponsiveContainerExample.tsx',
+  'docs/exampleComponents/ResponsiveContainer/ComposedResponsiveContainer.tsx',
+  'docs/exampleComponents/ResponsiveContainer/PieResponsiveContainer.tsx',
+  'docs/exampleComponents/ScatterChart/ScatterChartPerformance.tsx',
+  'docs/exampleComponents/ScatterChart/ScatterChartWithCells.tsx',
+  'docs/exampleComponents/SunburstChart/SunburstChartExample.tsx',
+  'docs/exampleComponents/SunburstChart/SunburstChartThemeColors.tsx',
+  'docs/exampleComponents/LineChart/TinyLineChart.tsx'
+]);
 export async function sourceTree(source,files,{attempts}){
-  if(source==='recharts'&&files.every(file=>Object.hasOwn(chartFiles,file))){
+  const entries=source==='recharts'&&chartFiles(files);
+  if(entries){
     const [repo,revision,subdir]=archives[source];
     const out=path.join(work,'sources',source,revision);
-    try{
-      for(const file of ['LICENSE',...files]){
-        const dest=path.join(out,file),expected=chartFiles[file];
-        if(has(dest)&&hash(fs.readFileSync(dest))===expected)continue;
+    let failed;
+    await parallel(entries,2,async ([file,expected])=>{
+      if(failed)return;
+      try{
+        const dest=path.join(out,file);
+        if(has(dest)&&hash(fs.readFileSync(dest))===expected)return;
         const rel=file==='LICENSE'?file:subdir+'/'+file;
-        const data=await retry(()=>download('https://raw.githubusercontent.com/'+repo+'/'+revision+'/'+rel,100000),attempts);
-        if(hash(data)!==expected)throw Error('示例校验失败');
+        const url='https://raw.githubusercontent.com/'+repo+'/'+revision+'/'+rel;
+        const data=await retry(async turn=>{
+          const bytes=await githubBytes(url,100000,25,turn%2===1);
+          if(hash(bytes)!==expected)throw Error('示例校验失败');
+          return bytes;
+        },attempts);
         put(dest,data);
-      }
-      return out;
-    }catch{
-      console.warn('无法单独获取图表示例，改用已固定版本和校验值的完整快照。');
-    }
+      }catch(error){if(!failed||error.code==='ENOSPC')failed=error}
+    });
+    if(!failed)return out;
+    if(failed.code==='ENOSPC')throw failed;
+    console.warn('无法单独获取图表示例，改用已固定版本和校验值的完整快照。');
   }
   return unpack(source,attempts);
 }
@@ -206,17 +236,7 @@ export async function unpack(source,attempts){
   if(!body||hash(body)!==expected){
     console.log('获取官方示例 '+repo);
     body=await retry(async turn=>{
-      let data;
-      if(turn===1){
-        const tmp=path.join(work,randomUUID()+'.zip');
-        try{
-          await command('curl',['-q','--fail','--silent','--show-error','--proto','=https','--connect-timeout','18',
-            '--speed-limit','1024','--speed-time','45','--max-time','1200','--max-filesize','170000000','-o',tmp,url],{timeout:1210000});
-          data=fs.readFileSync(tmp);
-        }catch(error){if(error.code!=='ENOENT')throw error}
-        finally{if(has(tmp))fs.unlinkSync(tmp)}
-      }
-      data??=await download(url,170000000,1200000);
+      const data=await githubBytes(url,170000000,1200,turn%2===1);
       if(hash(data)!==expected)throw Error('上游快照校验未通过 '+repo);
       return data;
     },attempts);

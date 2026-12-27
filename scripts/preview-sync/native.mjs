@@ -315,7 +315,7 @@ export async function buildComponents(group,options,problem){
       else if(kind==='registry')entry=await registry(row,options.attempts,options.refresh);
       else entry=[path.join(here,'examples.jsx'),'default'];
       entries.push({row,entry});
-    }catch(e){problem(row,message(e))}
+    }catch(e){problem(row,message(e),e)}
   });
   entries.sort((a,b)=>a.row.item.id.localeCompare(b.row.item.id));
   if(!entries.length)return [];

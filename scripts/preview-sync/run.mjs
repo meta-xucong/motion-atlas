@@ -9,7 +9,7 @@ import {browserTools,inspector} from './verify.mjs';
 import {capture} from './capture.mjs';
 import {actionFor} from './gestures.mjs';
 import {recordComponent} from './record.mjs';
-import {retryPages} from './retries.mjs';
+import {allowPageFallback,retryPreviews} from './retries.mjs';
 
 const background=process.env.MOTION_PREVIEW_WORKER==='1'&&typeof process.send==='function';
 let stage='checking',nextSpaceCheck=0,snapshot={};
@@ -105,10 +105,12 @@ async function main(){
   if(!todo.length){finish();return}
   let runtime,check;
   const waiting=new Map(),reasons=new Map();
-  const issue=(row,why)=>{
+  const issue=(row,why,error)=>{
     const id=row.item.id;
+    if(error?.code==='ENOSPC')throw error;
+    if(error?.permanent)return set(row,'review',why,{permanent:true});
     // Generic page gestures cannot verify the specific action or provide the live version.
-    if(!options.audit&&!options['no-capture']&&!row.rule.sample&&!actionFor(id)&&row.rule.kind!=='page'&&!id.startsWith('au-icon-')&&!['sonner','tailwind'].includes(row.item.sourceId)){
+    if(allowPageFallback(options,report)&&!row.rule.sample&&!actionFor(id)&&row.rule.kind!=='page'&&!id.startsWith('au-icon-')&&!['sonner','tailwind'].includes(row.item.sourceId)){
       waiting.set(id,row);reasons.set(id,why);
     }else set(row,'review',why);
   };
@@ -184,6 +186,8 @@ async function main(){
   };
   const processBatch=async (rowsToInstall,round=0)=>{
     waiting.clear();
+    const jobs=round?1:options.jobs;
+    const settings=round?{...options,jobs,round}:options;
     for(const row of rowsToInstall)if(row.action==='page')waiting.set(row.item.id,row);
     const build=rowsToInstall.filter(r=>r.action!=='page');
     const groupKey=r=>r.item.sourceId+(r.rule.sample?'-samples':'');
@@ -197,10 +201,10 @@ async function main(){
         if(options.audit)records=group.map(row=>({row}));
         else{
           const {buildComponents}=await import('./native.mjs');
-          records=await buildComponents(group,options,issue);
+          records=await buildComponents(group,settings,issue);
         }
       }catch(error){
-        for(const row of group)issue(row,message(error));
+        for(const row of group)issue(row,message(error),error);
         console.warn(source,message(error));checkpoint();continue;
       }
       const batchSize=background?3:9;
@@ -219,7 +223,7 @@ async function main(){
           }catch(error){row.liveError='本机交互未通过 '+message(error)}
         });
         if(!options.audit&&!options['no-capture']){
-          await parallel(batch,Math.min(options.jobs,2),async entry=>{
+          await parallel(batch,Math.min(jobs,2),async entry=>{
             const {row,record}=entry;
             if(!actionFor(row.item.id)||row.rule.static)return;
             try{
@@ -238,8 +242,6 @@ async function main(){
       }
     }
     const queue=[...waiting.values()];
-    const jobs=round?1:options.jobs;
-    const settings=round?{...options,jobs,round}:options;
     if(queue.length)notify(round?'recovering':'recording');
     if(queue.length)console.log('准备检查公开演示 '+queue.length+' 项');
     for(let i=0;i<queue.length;i+=jobs){
@@ -275,7 +277,7 @@ async function main(){
     if(options.audit)await processBatch(todo);
     else for(const batch of new Set(todo.map(installBatch)))
       await processBatch(todo.filter(row=>installBatch(row)===batch));
-    await retryPages(todo,options,report,async (queue,round)=>{
+    await retryPreviews(todo,options,report,async (queue,round)=>{
       notify('recovering');
       checkpoint();
       console.log('自动重试第 '+round+' 轮 · '+queue.length+' 项');
@@ -287,7 +289,8 @@ async function main(){
       await yieldToWorkbench();
       runtime=await browserTools(true);
       check=await inspector(runtime.browser);
-      await processBatch(queue,round);
+      for(const batch of new Set(queue.map(installBatch)))
+        await processBatch(queue.filter(row=>installBatch(row)===batch),round);
     });
     finish();
   }catch(error){
