@@ -4,6 +4,8 @@ const actions=new Map([
   ['ac-shooting-stars','shooting-star'],
   ['ac-stars-background','star-field'],
   ['ac-block-hero-section-with-noise-background','noise-hero'],
+  ['ac-block-hero-with-background-and-navbar','nav-hero'],
+  ['ac-block-inline-icon-illustration','inline-icon'],
   ['ac-block-text-highlight-illustration','highlight'],
   ['ac-pixelated-canvas','pixel-canvas'],
   ['ac-floating-navbar','floating-nav'],
@@ -27,9 +29,29 @@ const actions=new Map([
   ['motion-components-scroll-zoom-reveal','zoom-reveal']
 ]);
 export const demoAction=id=>actions.get(id);
-export const hasEntrance=id=>['noise-hero','highlight'].includes(demoAction(id));
+const entrances=['noise-hero','nav-hero','highlight'];
+export const hasEntrance=id=>entrances.includes(demoAction(id));
 
-// These two pages play their entrance during hydration and release it before
+// A last pass for unhandled, one-shot entrances. A loading placeholder,
+// transition of the docs shell or a detached instance cannot be replayed.
+export function recoverEntrance(node,clip){
+  const pending=[];
+  for(const a of window.__atlasEntrances||[]){
+    const target=a.effect?.target;
+    if(!target||!node.contains(target)||target===node||target.closest('[aria-busy="true"],[role="progressbar"],[class*="animate-pulse"]'))continue;
+    const b=target.getBoundingClientRect();
+    if(b.width<24||b.height<16||b.right<=clip.x||b.left>=clip.x+clip.width||b.bottom<=clip.y||b.top>=clip.y+clip.height)continue;
+    const frames=a.effect.getKeyframes();
+    if(!(a.effect.getTiming().duration>=120&&Number(frames.at(-1)?.opacity)>Number(frames[0]?.opacity)))continue;
+    a.pause();
+    a.currentTime=0;
+    pending.push(a);
+  }
+  delete window.__atlasEntrances;
+  return pending;
+}
+
+// These demos play their entrance during hydration and release it before
 // the docs finish positioning. Keep the browser's original animation objects,
 // including their keyframes, delay and easing, in the disposable page only.
 export function observeEntrances(){
@@ -70,6 +92,24 @@ export async function waitForPixelCanvas(stage){
 }
 
 export async function focusArea(stage,action){
+  if(action==='inline-icon'){
+    const title=stage.locator('h2:has(> div > svg)').first();
+    const b=await title.locator('..').boundingBox();
+    if(!b||b.width<180||b.height<90)throw Error('内嵌图标示例尚未就绪');
+    return {x:b.x-52,y:b.y-54,width:b.width+104,height:b.height+108};
+  }
+  if(action==='nav-hero'){
+    // The fixed docs toolbar hides the navigation in a centered recording.
+    const link=stage.getByRole('link',{name:'Features',exact:true}).first();
+    await link.evaluate(n=>window.scrollBy({top:n.getBoundingClientRect().top-198,behavior:'instant'}));
+    await stage.page().waitForTimeout(360);
+    const b=await stage.boundingBox(),nav=await link.boundingBox();
+    if(!b||!nav||nav.y<165||nav.y>235||!await link.evaluate(n=>{
+      const r=n.getBoundingClientRect();
+      return n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }))throw Error('导航栏被遮挡');
+    return {...b,y:nav.y-58,height:Math.min(b.height-20,stage.page().viewportSize().height-nav.y+48,b.width*.93)};
+  }
   if(action==='floating-nav'){
     const b=await stage.boundingBox();
     return {...b,y:b.y+18,height:490};
@@ -163,22 +203,46 @@ export async function demoGesture(page,stage,action,clip,click){
     await page.mouse.move(x+3,y,{steps:3});
   };
   const button=name=>stage.getByRole('button',{name,exact:true});
-  if(action==='noise-hero'||action==='highlight'){
+  if(action==='inline-icon'){
+    // This 20px icon moves for less than a second and then rests for
+    // several seconds. Sync the first frame to its own next transform.
+    const icon=stage.locator('h2 > div:has(> svg)').first();
+    return async i=>{
+      if(i!==0)return;
+      await icon.evaluate(el=>new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>{observer.disconnect();reject(Error('未等到内嵌图标摆动'))},16000);
+        const observer=new MutationObserver(()=>{
+          if(!el.isConnected||!el.style.transform?.includes('rotate('))return;
+          clearTimeout(timeout);
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(el,{attributes:true,attributeFilter:['style']});
+      }));
+    };
+  }
+  if(entrances.includes(action)){
     if(action==='noise-hero')await stage.locator('img:visible').first().evaluate(n=>n.decode());
-    const replay=await stage.evaluateHandle((node,hero)=>{
-      const animations=[...window.__atlasEntrances].filter(a=>node.contains(a.effect.target));
+    if(action==='nav-hero')await stage.locator('img:visible').last().evaluate(n=>n.decode());
+    const replay=await stage.evaluateHandle((node,kind)=>{
+      const animations=[...window.__atlasEntrances].filter(a=>a.effect?.target&&node.contains(a.effect.target));
       delete window.__atlasEntrances;
-      const target=hero?node.querySelector('h2'):node.querySelector('button');
+      const target=kind==='nav-hero'?[...node.querySelectorAll('img')].find(n=>n.naturalWidth&&n.clientWidth>300):
+        node.querySelector(kind==='noise-hero'?'h2':'button');
       if(!target||!animations.some(a=>a.effect.target.contains(target)&&a.effect.getKeyframes().some(k=>'opacity' in k)))
         throw Error('未捕获官网入场动画');
       for(const a of animations){
         a.pause();
-        a.currentTime=hero?85:0;
+        a.currentTime=kind==='noise-hero'?85:0;
       }
       return animations;
-    },action==='noise-hero');
+    },action);
     return async i=>{
       if(i===1)await replay.evaluate(animations=>{for(const a of animations)a.play()});
+      if(action==='nav-hero'&&[14,21,28].includes(i)){
+        const link=name=>stage.getByRole('link',{name,exact:true}).first();
+        await move(i===28?button('Try for free').first():link(i===14?'Features':'Pricing'));
+      }
       if(action==='highlight'&&[13,19,25].includes(i))await move(button(i===13?'B':i===19?'I':'U').first());
       if(i===32)await replay.dispose();
     };

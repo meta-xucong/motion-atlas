@@ -7,7 +7,8 @@ import {signature,measure} from './verify.mjs';
 import {officialClip,publicTrailer,routeMovie} from './media.mjs';
 import {difference} from './record.mjs';
 import {galleryArea,publicGesture,siteAction,useGraphics} from './site-actions.mjs';
-import {hasEntrance,observeEntrances,waitForPixelCanvas} from './demo-actions.mjs';
+import {hasEntrance,observeEntrances,recoverEntrance,waitForPixelCanvas} from './demo-actions.mjs';
+import {retryRounds} from './retries.mjs';
 
 const stages={
   rb:'.preview-panel > .demo-container, .preview-stage:not(:has(+ .demo-container))',ac:'.preview',mp:'[role="tabpanel"][id$="content-preview"]',
@@ -180,7 +181,7 @@ async function prepare(page,row,attempt){
   // a fixed midpoint, for expanding demos and intentionally offset crops.
   return {stage,clip,centered:centered&&!detail&&siteAction(item.id)!=='faq'&&item.id!=='ac-hover-border-gradient'};
 }
-async function film(page,row,stage,clip,attempt,centered){
+async function film(page,row,stage,clip,attempt,centered,recover){
   const {x,y,width:w,height:h}=clip;
   const mouse=page.mouse;
   const frames=[];
@@ -225,11 +226,13 @@ async function film(page,row,stage,clip,attempt,centered){
   const interval=ribbon?125:85;
   // Sparkline updates about every 2.8 seconds. Include two real data changes.
   const action=siteAction(row.item.id);
-  const total=action==='sparkline'?82:action==='shooting-star'?26:
+  const total=action==='sparkline'?82:['shooting-star','inline-icon'].includes(action)?26:
     ['feature-tour','sticky-panels','hero-tabs','star-field'].includes(action)?60:
     ribbon?56:row.item.id==='ac-stateful-button'?74:row.item.sourceId==='cu'?54:34;
+  const pending=recover?await stage.evaluateHandle(recoverEntrance,clip):null;
   let begin;
   for(let i=0;i<total;i++){
+    if(i===1&&pending)await pending.evaluate(group=>{for(const a of group)a.play()});
     if(gesture)await gesture(i);
     else{
       if(replay&&(i===4||i===20||i===36))await replay.evaluate(el=>el.click());
@@ -301,17 +304,21 @@ export async function capture(row,runtime,options){
   return retry(async n=>{
     // Give entrance-only demos one early pass as well as slower, fully
     // hydrated attempts when retrying in the alternate graphics browser.
-    const attempt=options.round===2&&item.sourceId==='ac'&&n===1?1:n+(options.round||0);
-    const gpu=useGraphics(item.id)||options.round===2&&item.sourceId==='ac';
+    const last=options.round===retryRounds;
+    const early=last||(options.round===2&&item.sourceId==='ac'&&n===1);
+    const attempt=early?n:n+(options.round||0);
+    const recover=last&&!rule.static&&item.id.startsWith('ac-block-')&&!siteAction(item.id);
+    const gpu=useGraphics(item.id)||(options.round===2||last&&n>1)&&item.sourceId==='ac';
     const browser=gpu&&runtime.graphics?await runtime.graphics():runtime.browser;
     const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
     const shapes=item.id==='cu-svg-shapes-animated';
     const contrast=/^ac-(background-ripple-effect|block-keyboard-illustration|block-footer-with-big-text)$/.test(item.id);
     const stars=item.id==='ac-shooting-stars'||item.id==='ac-stars-background';
-    const fine=contrast||stars||siteAction(item.id)==='sparkline'||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
+    const fine=contrast||stars||['sparkline','inline-icon'].includes(siteAction(item.id))||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
     const dark=shapes||contrast||item.id==='cu-grid-beam'||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
       /^cu-(texture-card|marketing-feature-code)$/.test(item.id)&&attempt>1;
     const viewport=item.id==='motion-components-scroll-zoom-reveal'?{width:1072,height:482}:
+      siteAction(item.id)==='nav-hero'?{width:1680,height:1160}:
       item.id==='ac-block-ribbon-gradient-shader'||siteAction(item.id)==='feature-tour'?{width:1840,height:1060}:
       item.id==='ac-link-preview'||stars?{width:960,height:960}:
       full?{width:840,height:526}:{width:1220,height:960};
@@ -341,7 +348,7 @@ export async function capture(row,runtime,options){
       });
       page.on('dialog',d=>d.dismiss().catch(()=>{}));
       page.on('popup',p=>p.close().catch(()=>{}));
-      if(hasEntrance(item.id))await page.addInitScript(observeEntrances);
+      if(hasEntrance(item.id)||recover)await page.addInitScript(observeEntrances);
       const {stage,clip,centered}=await prepare(page,row,attempt);
       if(item.sourceId==='motion'&&item.series==='sections')return await publicTrailer(page,row);
       if(rule.static){
@@ -349,7 +356,7 @@ export async function capture(row,runtime,options){
         if(centered&&!inFrame(await stage.boundingBox(),clip,true))throw Error('取景时页面发生偏移');
         return {mode:'reference',file:storeAsset(still,'jpg')};
       }
-      const {frames,fps}=await film(page,row,stage,clip,attempt,centered);
+      const {frames,fps}=await film(page,row,stage,clip,attempt,centered,recover);
       const metrics=measure(frames.filter((_,i)=>shapes||i%5===0).map(buffer=>signature(load('jpeg-js').decode(buffer,{useTArray:true}))));
       if(!metrics.visible||!metrics.moved){
         // Sparse star fields and thin strokes can fall between sample points.

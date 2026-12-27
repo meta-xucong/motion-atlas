@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {plan} from './scripts/preview-sync/plan.mjs';
 import {allowPageFallback,retryPreviews} from './scripts/preview-sync/retries.mjs';
 import {chartFiles} from './scripts/preview-sync/storage.mjs';
-import {demoGesture,hasEntrance,pixelCanvasReady,waitForPixelCanvas} from './scripts/preview-sync/demo-actions.mjs';
+import {demoGesture,hasEntrance,pixelCanvasReady,recoverEntrance,waitForPixelCanvas} from './scripts/preview-sync/demo-actions.mjs';
 import {carouselGesture} from './scripts/preview-sync/carousel.mjs';
 
 const ids=new Set([
@@ -45,7 +45,7 @@ test('retries honor scope, protection, authorization and budget, leaving persist
     calls.push(list(queue));
     if(round===1)report.entries[e].permanent=true;
   });
-  assert.deepEqual(calls,[[e,f],[f]]);
+  assert.deepEqual(calls,[[e,f],[f],[f]]);
   assert.deepEqual(report.entries[f],failure('initial '+f));
   assert.equal(report.entries[a].status,'installed');
   assert.equal(report.entries[c].status,'review');
@@ -76,7 +76,8 @@ test('all chart files, shared controls and license are individually pinned to th
 test('a recording cannot displace a recoverable interactive component during retries',()=>{
   assert.equal(allowPageFallback({attempts:3},{}),false);
   assert.equal(allowPageFallback({attempts:3},{retries:[{}]}),false);
-  assert.equal(allowPageFallback({attempts:3},{retries:[{},{}]}),true);
+  assert.equal(allowPageFallback({attempts:3},{retries:[{},{}]}),false);
+  assert.equal(allowPageFallback({attempts:3},{retries:[{},{},{}]}),true);
   assert.equal(allowPageFallback({attempts:1},{}),true);
   assert.equal(allowPageFallback({attempts:1,audit:true},{}),false);
   assert.equal(allowPageFallback({attempts:1,'no-capture':true},{}),false);
@@ -101,9 +102,25 @@ test('recover an interrupted source download and failed component checks with th
 const clip={x:0,y:0,width:750,height:620};
 const noop=async()=>{};
 const page={mouse:{move:noop,wheel:noop},waitForTimeout:noop};
-test('only two one-shot entrances are replayed, and missing upstream animation is a failure',async()=>{
+test('late entry recovery excludes loaders, offscreen content and disappearing elements',()=>{
+  const node={contains:n=>n.active};
+  const fade=({active=true,left=60,loading=false,opacity=1}={})=>({
+    effect:{target:{active,closest:()=>loading,getBoundingClientRect:()=>({left,right:left+100,top:50,bottom:110,width:100,height:60})},
+      getTiming:()=>({duration:700}),getKeyframes:()=>[{opacity:0},{opacity}]},
+    pause(){this.paused=true}
+  });
+  const animations=[fade(),fade({left:800}),fade({active:false}),fade({loading:true}),fade({opacity:0})];
+  try{
+    globalThis.window={__atlasEntrances:new Set(animations)};
+    assert.deepEqual(recoverEntrance(node,clip),[animations[0]]);
+    assert.equal(animations[0].currentTime,0);
+    assert.ok(animations.slice(1).every(a=>!a.paused));
+  }finally{delete globalThis.window}
+});
+test('targeted first-pass entrances must replay a real upstream animation',async()=>{
   const hero='ac-block-hero-section-with-noise-background',highlight='ac-block-text-highlight-illustration';
-  assert.deepEqual(plan({}).filter(r=>hasEntrance(r.item.id)).map(r=>r.item.id).sort(),[hero,highlight]);
+  const nav='ac-block-hero-with-background-and-navbar';
+  assert.deepEqual(plan({}).filter(r=>hasEntrance(r.item.id)).map(r=>r.item.id).sort(),[hero,nav,highlight]);
   const node={contains:()=>true,querySelector:()=>({})};
   let played=0;
   const animation={effect:{target:node,getKeyframes:()=>[{opacity:0},{opacity:1}]},

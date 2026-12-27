@@ -1,7 +1,7 @@
 // A failed build, recording or player check can outlast the HTTP retries.
 // Revisit only unresolved entries after the normal queue, in a fresh browser.
 // The original plan (including limits and protected entries) remains binding.
-export const retryRounds=2;
+export const retryRounds=3;
 // A film is useful as a last resort, but it cannot restore an interactive
 // component or respond to the next gesture. Retry the original build first.
 export const allowPageFallback=(options,report)=>!options.audit&&!options['no-capture']&&
