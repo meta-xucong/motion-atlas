@@ -1,6 +1,7 @@
 // These public demos need a specific control, a stable crop, or a scrollable
 // viewport. Keep this list separate from the library-wide gesture heuristics.
 const actions=new Map([
+  ['ac-pixelated-canvas','pixel-canvas'],
   ['ac-floating-navbar','floating-nav'],
   ['ac-apple-cards-carousel','apple-carousel'],
   ['ac-block-features-with-sticky-scroll','sticky-panels'],
@@ -22,6 +23,29 @@ const actions=new Map([
   ['motion-components-scroll-zoom-reveal','zoom-reveal']
 ]);
 export const demoAction=id=>actions.get(id);
+
+// A visible canvas may still be the browser's untouched 300 x 150 surface.
+// Decoding this demo's source image changes both the buffer and the layout.
+export function pixelCanvasReady(canvas){
+  if(!canvas?.isConnected||!canvas.width||!canvas.height||canvas.width===300&&canvas.height===150)return false;
+  const rect=canvas.getBoundingClientRect();
+  return rect.width>=100&&rect.height>=100;
+}
+
+export async function waitForPixelCanvas(stage){
+  const canvas=stage.locator('canvas:visible').first();
+  const deadline=Date.now()+18000;
+  let previous;
+  while(Date.now()<deadline){
+    if(await canvas.evaluate(pixelCanvasReady)){
+      const b=await canvas.boundingBox();
+      if(b&&previous&&Math.abs(b.width-previous.width)<1&&Math.abs(b.height-previous.height)<1)return;
+      previous=b;
+    }else previous=undefined;
+    await stage.page().waitForTimeout(200);
+  }
+  throw Error('像素画布仍在等待原图解码');
+}
 
 export async function focusArea(stage,action){
   if(action==='floating-nav'){
@@ -117,6 +141,18 @@ export async function demoGesture(page,stage,action,clip,click){
     await page.mouse.move(x+3,y,{steps:3});
   };
   const button=name=>stage.getByRole('button',{name,exact:true});
+  if(action==='pixel-canvas'){
+    const canvas=stage.locator('canvas:visible').first();
+    const b=await canvas.boundingBox();
+    if(!b||!await canvas.evaluate(pixelCanvasReady))throw Error('像素画布未就绪');
+    await center(canvas);
+    return async i=>{
+      if(i<3||i>30)return;
+      const t=(i-3)/27;
+      await page.mouse.move(b.x+b.width*(.5-.36*Math.cos(2*Math.PI*t)),
+        b.y+b.height*(.5+.24*Math.sin(4*Math.PI*t)));
+    };
+  }
   if(action==='floating-nav'){
     const link=stage.getByRole('link',{name:'About',exact:true}).first();
     await page.mouse.move(clip.x+clip.width/2,clip.y+clip.height*.65);

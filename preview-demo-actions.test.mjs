@@ -8,6 +8,7 @@ const ids=new Set([
   'ac-floating-navbar','ac-apple-cards-carousel','ac-block-features-with-sticky-scroll',
   'ac-block-hero-section-with-tabs','cu-marketing-hero-analytics',
   'ac-macbook-scroll','ac-block-multi-level-features-with-illustrations','motion-components-sparkline',
+  'ac-pixelated-canvas',
   'ac-link-preview','ac-notch','ac-stateful-button','ac-block-navbar-with-children',
   'ac-block-simple-navbar-with-hover-effects','ac-block-ribbon-gradient-shader',
   'ac-block-collapsible-sidebar','ac-block-stats-for-changelog','cu-grid-beam',

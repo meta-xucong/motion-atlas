@@ -7,6 +7,7 @@ import {signature,measure} from './verify.mjs';
 import {officialClip,publicTrailer,routeMovie} from './media.mjs';
 import {difference} from './record.mjs';
 import {galleryArea,publicGesture,siteAction,useGraphics} from './site-actions.mjs';
+import {waitForPixelCanvas} from './demo-actions.mjs';
 
 const stages={
   rb:'.preview-panel > .demo-container, .preview-stage:not(:has(+ .demo-container))',ac:'.preview',mp:'[role="tabpanel"][id$="content-preview"]',
@@ -98,7 +99,7 @@ async function prepare(page,row,attempt){
   }
   // Hydrating docs can reset scroll position after the first scrollIntoView.
   const centered=item.sourceId==='ac'&&item.series!=='interactions';
-  if(['stateful','navigation-menu','floating-nav','apple-carousel','hero-tabs','sticky-panels','feature-tour','macbook'].includes(siteAction(item.id))||
+  if((centered&&attempt>1)||['stateful','navigation-menu','floating-nav','apple-carousel','hero-tabs','sticky-panels','feature-tour','macbook'].includes(siteAction(item.id))||
       item.id==='ac-block-simple-login-with-grid-lines'){
     await page.waitForLoadState('networkidle',{timeout:6500}).catch(()=>{});
     await stage.waitFor({state:'visible'});
@@ -112,6 +113,7 @@ async function prepare(page,row,attempt){
       node.style.setProperty('align-items','flex-start','important');
     });
   }
+  if(siteAction(item.id)==='pixel-canvas')await waitForPixelCanvas(stage);
   if(!full)await positionDemo(stage,page,centered);
   const form=siteAction(item.id)==='fields';
   if(form)await stage.locator('input:visible,textarea:visible').first().waitFor({timeout:6000}).catch(()=>{});
@@ -310,7 +312,7 @@ export async function capture(row,runtime,options){
       colorScheme:dark?'dark':'light',proxy:captureProxy(),
       acceptDownloads:false,serviceWorkers:'block',permissions:[],locale:'en-US',reducedMotion:'no-preference'});
     const close=()=>page.context().close().catch(()=>{});
-    const timer=setTimeout(close,item.id==='cu-bg-media'?390000:item.sourceId==='ac'&&attempt>1?105000:52000);
+    const timer=setTimeout(close,item.id==='cu-bg-media'?390000:item.sourceId==='ac'&&(attempt>1||siteAction(item.id)==='pixel-canvas')?105000:52000);
     page.setDefaultTimeout(8000);
     const tmp=path.join(work,randomUUID()+'.webm');
     try{

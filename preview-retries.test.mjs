@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {plan} from './scripts/preview-sync/plan.mjs';
 import {retryPages} from './scripts/preview-sync/retries.mjs';
-import {demoGesture} from './scripts/preview-sync/demo-actions.mjs';
+import {demoGesture,pixelCanvasReady,waitForPixelCanvas} from './scripts/preview-sync/demo-actions.mjs';
 import {carouselGesture} from './scripts/preview-sync/carousel.mjs';
 
 const ids=new Set([
@@ -78,6 +78,22 @@ test('a managed carousel recording can regain its component while protected and 
   assert.equal(carouselGesture('ac-apple-cards-carousel'),undefined);
 });
 const stageWith=node=>({locator:()=>({first:()=>node})});
+test('the visible browser placeholder and a resizing pixel canvas do not start a recording',async()=>{
+  const rects=[[302,152],[302,152],[380,470],[400,500],[400,500]];
+  let n=0;
+  const box=()=>({width:rects[n][0],height:rects[n][1]});
+  const target={isConnected:true,width:300,height:150,getBoundingClientRect:box};
+  assert.equal(pixelCanvasReady(target),false);
+  const canvas={evaluate:async fn=>fn(target),boundingBox:async()=>box()};
+  const stage={...stageWith(canvas),page:()=>({waitForTimeout:async()=>{
+    ++n;
+    if(n===2)Object.assign(target,{width:320,height:400});
+  }})};
+  await waitForPixelCanvas(stage);
+  assert.equal(n,4);
+  assert.equal(pixelCanvasReady(target),true);
+  assert.equal(pixelCanvasReady({...target,isConnected:false}),false);
+});
 test('moving the document without opening the MacBook does not qualify',async()=>{
   let bounds={x:120,y:300,width:570,height:200};
   const node={evaluate:noop,boundingBox:async()=>bounds};
