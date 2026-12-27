@@ -5,6 +5,7 @@ import {plan} from './scripts/preview-sync/plan.mjs';
 import {siteAction,useGraphics} from './scripts/preview-sync/site-actions.mjs';
 
 const ids=new Set([
+  'ac-shooting-stars','ac-stars-background','ac-block-hero-section-with-noise-background','ac-block-text-highlight-illustration',
   'ac-floating-navbar','ac-apple-cards-carousel','ac-block-features-with-sticky-scroll',
   'ac-block-hero-section-with-tabs','cu-marketing-hero-analytics',
   'ac-macbook-scroll','ac-block-multi-level-features-with-illustrations','motion-components-sparkline',

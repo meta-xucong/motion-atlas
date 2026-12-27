@@ -7,7 +7,7 @@ import {signature,measure} from './verify.mjs';
 import {officialClip,publicTrailer,routeMovie} from './media.mjs';
 import {difference} from './record.mjs';
 import {galleryArea,publicGesture,siteAction,useGraphics} from './site-actions.mjs';
-import {waitForPixelCanvas} from './demo-actions.mjs';
+import {hasEntrance,observeEntrances,waitForPixelCanvas} from './demo-actions.mjs';
 
 const stages={
   rb:'.preview-panel > .demo-container, .preview-stage:not(:has(+ .demo-container))',ac:'.preview',mp:'[role="tabpanel"][id$="content-preview"]',
@@ -70,7 +70,7 @@ async function prepare(page,row,attempt){
   // On retries a slow auxiliary script should not block a working demo.
   // Require the actual stage, access checks and pixel verification either way.
   const early=item.sourceId==='ac';
-  const res=await page.goto(rule.view,{waitUntil:early?'commit':'domcontentloaded',timeout:24000});
+  const res=await page.goto(rule.view,{waitUntil:early?'commit':'domcontentloaded',timeout:attempt>1?35000:24000});
   if(!res?.ok())throw Object.assign(Error('官方演示 HTTP '+res?.status()),{permanent:[401,403,404,410].includes(res?.status())});
   const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
   const stage=page.locator(selector(item,rule.view)).filter({visible:true}).first();
@@ -85,7 +85,7 @@ async function prepare(page,row,attempt){
   if(!full)await stage.evaluate(el=>el.scrollIntoView({behavior:'instant',block:'center'}));
   if(item.sourceId==='dnd')await page.locator('#storybook-root > *').first().waitFor({state:'attached'});
   if(item.series==='charts'){
-    await page.locator('.recharts-wrapper svg.recharts-surface').first().waitFor({state:'visible'});
+    await page.locator('.recharts-wrapper svg.recharts-surface').first().waitFor({state:'visible',timeout:attempt>1?18000:8000});
     if(siteAction(item.id)==='polar')await page.locator('svg.recharts-surface path').first().waitFor({state:'attached'});
   }
   // Polar charts without tooltips only animate when the first data path
@@ -99,7 +99,7 @@ async function prepare(page,row,attempt){
   }
   // Hydrating docs can reset scroll position after the first scrollIntoView.
   const centered=item.sourceId==='ac'&&item.series!=='interactions';
-  if((centered&&attempt>1)||['stateful','navigation-menu','floating-nav','apple-carousel','hero-tabs','sticky-panels','feature-tour','macbook'].includes(siteAction(item.id))||
+  if((centered&&attempt>1)||hasEntrance(item.id)||['stateful','navigation-menu','floating-nav','apple-carousel','hero-tabs','sticky-panels','feature-tour','macbook'].includes(siteAction(item.id))||
       item.id==='ac-block-simple-login-with-grid-lines'){
     await page.waitForLoadState('networkidle',{timeout:6500}).catch(()=>{});
     await stage.waitFor({state:'visible'});
@@ -224,9 +224,11 @@ async function film(page,row,stage,clip,attempt,centered){
   const ribbon=row.item.id==='ac-block-ribbon-gradient-shader';
   const interval=ribbon?125:85;
   // Sparkline updates about every 2.8 seconds. Include two real data changes.
-  const total=siteAction(row.item.id)==='sparkline'?82:['feature-tour','sticky-panels','hero-tabs'].includes(siteAction(row.item.id))||row.item.id==='ac-stars-background'?60:
+  const action=siteAction(row.item.id);
+  const total=action==='sparkline'?82:action==='shooting-star'?26:
+    ['feature-tour','sticky-panels','hero-tabs','star-field'].includes(action)?60:
     ribbon?56:row.item.id==='ac-stateful-button'?74:row.item.sourceId==='cu'?54:34;
-  const begin=Date.now();
+  let begin;
   for(let i=0;i<total;i++){
     if(gesture)await gesture(i);
     else{
@@ -256,6 +258,8 @@ async function film(page,row,stage,clip,attempt,centered){
       if(i===27&&drag)await mouse.up();
       if(i===28&&scroll)await mouse.wheel(0,-Math.min(h/2,185));
     }
+    // Waiting for the first visible frame (e.g. a random meteor) isn't playback time.
+    if(i===0)begin=Date.now();
     if((centered||i%11===0)&&selector(row.item,row.rule.view)!=='body'&&row.item.sourceId!=='dnd'){
       if(!inFrame(await stage.boundingBox(),clip,centered&&!documentScroll)){
         if(documentScroll)throw Error('滚动超出演示区域');
@@ -295,24 +299,28 @@ export async function capture(row,runtime,options){
   }
   if(!encoder&&!rule.static)throw Error('未找到 FFmpeg');
   return retry(async n=>{
-    const attempt=n+(options.round||0);
+    // Give entrance-only demos one early pass as well as slower, fully
+    // hydrated attempts when retrying in the alternate graphics browser.
+    const attempt=options.round===2&&item.sourceId==='ac'&&n===1?1:n+(options.round||0);
     const gpu=useGraphics(item.id)||options.round===2&&item.sourceId==='ac';
     const browser=gpu&&runtime.graphics?await runtime.graphics():runtime.browser;
     const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
     const shapes=item.id==='cu-svg-shapes-animated';
     const contrast=/^ac-(background-ripple-effect|block-keyboard-illustration|block-footer-with-big-text)$/.test(item.id);
-    const fine=contrast||siteAction(item.id)==='sparkline'||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
+    const stars=item.id==='ac-shooting-stars'||item.id==='ac-stars-background';
+    const fine=contrast||stars||siteAction(item.id)==='sparkline'||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
     const dark=shapes||contrast||item.id==='cu-grid-beam'||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
       /^cu-(texture-card|marketing-feature-code)$/.test(item.id)&&attempt>1;
     const viewport=item.id==='motion-components-scroll-zoom-reveal'?{width:1072,height:482}:
       item.id==='ac-block-ribbon-gradient-shader'||siteAction(item.id)==='feature-tour'?{width:1840,height:1060}:
-      item.id==='ac-link-preview'?{width:960,height:960}:
+      item.id==='ac-link-preview'||stars?{width:960,height:960}:
       full?{width:840,height:526}:{width:1220,height:960};
     const page=await browser.newPage({viewport,deviceScaleFactor:shapes||rule.static||fine?2:full||item.sourceId==='magic'?1:.8,
       colorScheme:dark?'dark':'light',proxy:captureProxy(),
       acceptDownloads:false,serviceWorkers:'block',permissions:[],locale:'en-US',reducedMotion:'no-preference'});
     const close=()=>page.context().close().catch(()=>{});
-    const timer=setTimeout(close,item.id==='cu-bg-media'?390000:item.sourceId==='ac'&&(attempt>1||siteAction(item.id)==='pixel-canvas')?105000:52000);
+    const extended=attempt>1||stars||siteAction(item.id)==='pixel-canvas';
+    const timer=setTimeout(close,item.id==='cu-bg-media'?390000:extended?105000:52000);
     page.setDefaultTimeout(8000);
     const tmp=path.join(work,randomUUID()+'.webm');
     try{
@@ -333,6 +341,7 @@ export async function capture(row,runtime,options){
       });
       page.on('dialog',d=>d.dismiss().catch(()=>{}));
       page.on('popup',p=>p.close().catch(()=>{}));
+      if(hasEntrance(item.id))await page.addInitScript(observeEntrances);
       const {stage,clip,centered}=await prepare(page,row,attempt);
       if(item.sourceId==='motion'&&item.series==='sections')return await publicTrailer(page,row);
       if(rule.static){
@@ -354,7 +363,8 @@ export async function capture(row,runtime,options){
       }
       await command(encoder,['-loglevel','error','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0',
         '-an','-threads','2','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v',encoder.includes('ffmpeg-1011')?'libvpx':'libvpx-vp9','-b:v','1600k','-deadline','realtime','-cpu-used','6','-pix_fmt','yuv420p',tmp],{input:Buffer.concat(frames),timeout:30000});
-      const note=item.id==='ac-background-ripple-effect'?'官网组件实录 · 高对比度配色':'官网公开演示实录 · 静音循环';
+      const note=stars?'官网实录 · 分层展示 · 细线增亮':
+        item.id==='ac-background-ripple-effect'?'官网组件实录 · 高对比度配色':'官网公开演示实录 · 静音循环';
       return {mode:'reel',file:storeAsset(fs.readFileSync(tmp),'webm'),note};
     }finally{clearTimeout(timer);await close();if(fs.existsSync(tmp))fs.unlinkSync(tmp)}
   },options.attempts);

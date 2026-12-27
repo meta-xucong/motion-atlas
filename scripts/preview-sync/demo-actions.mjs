@@ -1,6 +1,10 @@
 // These public demos need a specific control, a stable crop, or a scrollable
 // viewport. Keep this list separate from the library-wide gesture heuristics.
 const actions=new Map([
+  ['ac-shooting-stars','shooting-star'],
+  ['ac-stars-background','star-field'],
+  ['ac-block-hero-section-with-noise-background','noise-hero'],
+  ['ac-block-text-highlight-illustration','highlight'],
   ['ac-pixelated-canvas','pixel-canvas'],
   ['ac-floating-navbar','floating-nav'],
   ['ac-apple-cards-carousel','apple-carousel'],
@@ -23,6 +27,24 @@ const actions=new Map([
   ['motion-components-scroll-zoom-reveal','zoom-reveal']
 ]);
 export const demoAction=id=>actions.get(id);
+export const hasEntrance=id=>['noise-hero','highlight'].includes(demoAction(id));
+
+// These two pages play their entrance during hydration and release it before
+// the docs finish positioning. Keep the browser's original animation objects,
+// including their keyframes, delay and easing, in the disposable page only.
+export function observeEntrances(){
+  const seen=window.__atlasEntrances=new Set();
+  const end=performance.now()+45000;
+  function collect(){
+    for(const stage of document.querySelectorAll('.preview')){
+      for(const a of stage.getAnimations({subtree:true})){
+        if(a.constructor.name==='Animation'&&a.effect?.target&&a.effect.getTiming().iterations===1)seen.add(a);
+      }
+    }
+    if(performance.now()<end&&window.__atlasEntrances)requestAnimationFrame(collect);
+  }
+  requestAnimationFrame(collect);
+}
 
 // A visible canvas may still be the browser's untouched 300 x 150 surface.
 // Decoding this demo's source image changes both the buffer and the layout.
@@ -141,6 +163,52 @@ export async function demoGesture(page,stage,action,clip,click){
     await page.mouse.move(x+3,y,{steps:3});
   };
   const button=name=>stage.getByRole('button',{name,exact:true});
+  if(action==='noise-hero'||action==='highlight'){
+    if(action==='noise-hero')await stage.locator('img:visible').first().evaluate(n=>n.decode());
+    const replay=await stage.evaluateHandle((node,hero)=>{
+      const animations=[...window.__atlasEntrances].filter(a=>node.contains(a.effect.target));
+      delete window.__atlasEntrances;
+      const target=hero?node.querySelector('h2'):node.querySelector('button');
+      if(!target||!animations.some(a=>a.effect.target.contains(target)&&a.effect.getKeyframes().some(k=>'opacity' in k)))
+        throw Error('未捕获官网入场动画');
+      for(const a of animations){
+        a.pause();
+        a.currentTime=hero?85:0;
+      }
+      return animations;
+    },action==='noise-hero');
+    return async i=>{
+      if(i===1)await replay.evaluate(animations=>{for(const a of animations)a.play()});
+      if(action==='highlight'&&[13,19,25].includes(i))await move(button(i===13?'B':i===19?'I':'U').first());
+      if(i===32)await replay.dispose();
+    };
+  }
+  if(action==='shooting-star'||action==='star-field'){
+    // The site combines both demos into one stage. Isolate the selected
+    // original layer and title, and keep its fine strokes visible at card
+    // size. The site's canvas and SVG still supply every animation frame.
+    await stage.evaluate((node,trail)=>{
+      const svg=node.querySelector('svg'),canvas=node.querySelector('canvas');
+      const title=node.querySelectorAll('h2 > span');
+      if(!svg||!canvas||title.length!==3||!title[0].textContent.includes('Shooting Star')||
+          !title[2].textContent.includes('Star Background'))throw Error('星空演示图层尚未就绪');
+      for(const part of [title[1],title[trail?2:0],trail?canvas:svg])part.style.display='none';
+      const layer=trail?svg:canvas;
+      layer.style.filter=trail?'brightness(1.5) drop-shadow(0 0 1px #8b5cf6) drop-shadow(0 0 3px #69caff)':
+        'drop-shadow(0 0 .5px white) drop-shadow(0 0 1px white)';
+    },action==='shooting-star');
+    if(action==='star-field')return async()=>{};
+    // A randomly generated trail can spend its entire lifetime outside the
+    // clipped demo. Wait for a real, visible pass rather than an empty SVG.
+    return async i=>{
+      if(i!==0)return;
+      await page.waitForFunction(b=>[...document.querySelectorAll('.preview svg rect')].some(n=>{
+        const r=n.getBoundingClientRect();
+        const x=r.x+r.width/2,y=r.y+r.height/2;
+        return r.width>8&&x>b.x+65&&x<b.x+b.width-65&&y>b.y+65&&y<b.y+b.height-65&&Math.abs(y-b.y-b.height/2)>42;
+      }),clip,{timeout:25000});
+    };
+  }
   if(action==='pixel-canvas'){
     const canvas=stage.locator('canvas:visible').first();
     const b=await canvas.boundingBox();

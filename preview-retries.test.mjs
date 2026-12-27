@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {plan} from './scripts/preview-sync/plan.mjs';
 import {retryPages} from './scripts/preview-sync/retries.mjs';
-import {demoGesture,pixelCanvasReady,waitForPixelCanvas} from './scripts/preview-sync/demo-actions.mjs';
+import {demoGesture,hasEntrance,pixelCanvasReady,waitForPixelCanvas} from './scripts/preview-sync/demo-actions.mjs';
 import {carouselGesture} from './scripts/preview-sync/carousel.mjs';
 
 const ids=new Set([
@@ -63,6 +63,54 @@ test('no extra browser or re-recording for audit, no-capture, single attempt or 
 const clip={x:0,y:0,width:750,height:620};
 const noop=async()=>{};
 const page={mouse:{move:noop,wheel:noop},waitForTimeout:noop};
+test('only two one-shot entrances are replayed, and missing upstream animation is a failure',async()=>{
+  const hero='ac-block-hero-section-with-noise-background',highlight='ac-block-text-highlight-illustration';
+  assert.deepEqual(plan({}).filter(r=>hasEntrance(r.item.id)).map(r=>r.item.id).sort(),[hero,highlight]);
+  const node={contains:()=>true,querySelector:()=>({})};
+  let played=0;
+  const animation={effect:{target:node,getKeyframes:()=>[{opacity:0},{opacity:1}]},
+    pause(){},play(){played++}};
+  const stage={evaluateHandle:async(fn,arg)=>{
+    const group=fn(node,arg);
+    return {evaluate:async run=>run(group)};
+  }};
+  try{
+    globalThis.window={__atlasEntrances:new Set()};
+    await assert.rejects(demoGesture(page,stage,'highlight',clip,assert.fail),/未捕获官网入场动画/);
+    window.__atlasEntrances=new Set([animation]);
+    const step=await demoGesture(page,stage,'highlight',clip,assert.fail);
+    assert.equal(animation.currentTime,0);
+    await step(0);assert.equal(played,0);
+    await step(1);assert.equal(played,1);
+  }finally{delete globalThis.window}
+});
+
+test('star layers are distinct and a trail outside the visible clip is not a start signal',async()=>{
+  const element=textContent=>({style:{},textContent});
+  for(const trail of [true,false]){
+    const svg=element(),canvas=element(),title=['Shooting Star','x','Star Background'].map(element);
+    const node={querySelector:s=>s==='svg'?svg:canvas,querySelectorAll:()=>title};
+    const stage={evaluate:async(fn,arg)=>fn(node,arg)};
+    let waits=0;
+    const check=async (fn,b)=>{
+      waits++;
+      let x=-100;
+      const rect={getBoundingClientRect:()=>({x,y:100,width:14,height:14})};
+      try{
+        globalThis.document={querySelectorAll:()=>[rect]};
+        assert.equal(fn(b),false);
+        x=180;assert.equal(fn(b),true);
+      }finally{delete globalThis.document}
+    };
+    const gesture=await demoGesture({...page,waitForFunction:check},stage,trail?'shooting-star':'star-field',clip,assert.fail);
+    await gesture(0);await gesture(1);
+    assert.equal(waits,trail?1:0);
+    assert.equal((trail?svg:canvas).style.display,undefined);
+    assert.equal((trail?canvas:svg).style.display,'none');
+    assert.equal(title[trail?2:0].style.display,'none');
+  }
+});
+
 test('a managed carousel recording can regain its component while protected and working previews stay put',()=>{
   const ids=new Set(['embla-wheel-gestures']);
   const [row]=plan({ids});
