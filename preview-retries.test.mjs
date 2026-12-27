@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {plan} from './scripts/preview-sync/plan.mjs';
+import {retryPages} from './scripts/preview-sync/retries.mjs';
+import {demoGesture} from './scripts/preview-sync/demo-actions.mjs';
+
+const ids=new Set([
+  'ac-floating-navbar','ac-macbook-scroll','ac-apple-cards-carousel','ac-stars-background',
+  'ac-pixelated-canvas','ac-dither-shader','cu-marketing-hero-analytics','ac-block-features-with-sticky-scroll',
+  'ac-block-multi-level-features-with-illustrations','ac-block-hero-section-with-tabs',
+  'ac-block-simple-login-with-grid-lines','motion-components-sparkline','motion-sections-bento-staggered'
+]);
+const failure=reason=>({status:'review',reason});
+const entries=()=>Object.fromEntries([...ids].map(id=>[id,failure('initial '+id)]));
+const list=rows=>rows.map(r=>r.item.id);
+
+test('all thirteen failed public demos can recover, including post-encode and trailer failures',async()=>{
+  const rows=plan({ids}),report={entries:entries()};
+  assert.equal(rows.length,13);
+  assert.ok(rows.every(row=>row.action==='page'&&!row.rule.static));
+  const remaining=[...ids].slice(-3),calls=[];
+  await retryPages(rows,{attempts:3},report,async (queue,round)=>{
+    calls.push(list(queue));
+    for(const id of list(queue)){
+      report.entries[id]=round===1&&remaining.includes(id)?failure('decoder'):{status:'installed'};
+    }
+  });
+  assert.deepEqual(calls,[list(rows),remaining]);
+  assert.equal(report.retries[0].previous[remaining[0]],'initial '+remaining[0]);
+  assert.deepEqual(Object.values(report.retries[1].previous),Array(3).fill('decoder'));
+  assert.ok(Object.values(report.entries).every(e=>e.status==='installed'));
+});
+
+test('retries honor scope, protection, authorization and budget, leaving persistent failures in review',async()=>{
+  const rows=plan({ids,limit:6}),report={entries:entries()};
+  const [a,b,c,d,e,f]=list(rows);
+  report.entries[a].status='installed';
+  report.entries[b].permanent=true;
+  rows[2].previous={protected:true};
+  rows[3].action='keep';
+  const calls=[];
+  await retryPages(rows,{attempts:3},report,async (queue,round)=>{
+    calls.push(list(queue));
+    if(round===1)report.entries[e].permanent=true;
+  });
+  assert.deepEqual(calls,[[e,f],[f]]);
+  assert.deepEqual(report.entries[f],failure('initial '+f));
+  assert.equal(report.entries[a].status,'installed');
+  assert.equal(report.entries[c].status,'review');
+  assert.equal(report.entries[d].status,'review');
+});
+
+test('no extra browser or re-recording for audit, no-capture, single attempt or completed queues',async()=>{
+  const rows=plan({ids});
+  for(const options of [{audit:true},{'no-capture':true},{attempts:1},{}]){
+    const report={entries:Object.keys(options).length?entries():{}};
+    await retryPages(rows,options,report,assert.fail);
+    assert.equal(report.retries,undefined);
+  }
+});
+
+const clip={x:0,y:0,width:750,height:620};
+const noop=async()=>{};
+const page={mouse:{move:noop,wheel:noop},waitForTimeout:noop};
+const stageWith=node=>({locator:()=>({first:()=>node})});
+test('moving the document without opening the MacBook does not qualify',async()=>{
+  let bounds={x:120,y:300,width:570,height:200};
+  const node={evaluate:noop,boundingBox:async()=>bounds};
+  const step=await demoGesture(page,stageWith(node),'macbook',clip,assert.fail);
+  bounds={...bounds,y:125};
+  await assert.rejects(step(33),/未触发屏幕/);
+  bounds={...bounds,width:710,height:400};
+  await step(33);
+});
+
+test('a static chart cannot pass by updating labels alone',async()=>{
+  let d='M0,15 L8,10';
+  const step=await demoGesture(page,stageWith({getAttribute:async name=>name==='d'?d:'0%'}),'sparkline',clip,assert.fail);
+  await step(42);
+  await assert.rejects(step(81),/没有更新/);
+  d='M0,12 L8,9';
+  await step(78);
+  await step(81);
+});
+
+test('both sticky navigation changes must follow the actual illustration scroll',async()=>{
+  const y={'#one-api':150,'#failover':885,'#load-balancing':1652};
+  let active=0,scroll=0;
+  const stage={locator:s=>s==='nav a'?{evaluateAll:async()=>[0,1,2].map(i=>i===active?'black':'gray')}:
+    {locator:()=>({first:()=>({evaluate:noop})}),boundingBox:async()=>({y:y[s]})}};
+  const step=await demoGesture({...page,mouse:{move:noop,wheel:async(x,dy)=>scroll+=dy}},stage,'feature-tour',clip,assert.fail);
+  for(let i=0;i<29;i++)await step(i);
+  assert.equal(scroll,735);
+  await assert.rejects(step(29),/未跟随滚动/);
+  active=1;await step(29);
+  for(let i=30;i<59;i++)await step(i);
+  assert.equal(scroll,1502);
+  await assert.rejects(step(59),/未跟随滚动/);
+  active=2;await step(59);
+});
+
+test('the carousel must actually move horizontally, image loading is insufficient',async()=>{
+  let x=300,delta=0;
+  const image={evaluate:noop,boundingBox:async()=>({x})};
+  const card=stageWith(image);
+  const stage={locator:()=>({first:()=>card,nth:()=>card})};
+  const step=await demoGesture({mouse:{move:noop,wheel:async(dx,dy)=>{assert.equal(dy,0);delta+=dx}}},stage,'apple-carousel',clip,assert.fail);
+  for(let i=0;i<30;i++)await step(i);
+  assert.equal(delta,400);
+  await assert.rejects(step(30),/未切换卡片/);
+  x-=delta;
+  await step(30);
+});
+
+test('the navbar must reappear inside the crop without activating any links',async()=>{
+  let visible=false;
+  const link={evaluate:async()=>visible,boundingBox:async()=>({x:80,y:50,width:100,height:30})};
+  const stage={getByRole:()=>({first:()=>link})};
+  const step=await demoGesture(page,stage,'floating-nav',clip,assert.fail);
+  await step(12);
+  await assert.rejects(step(25),/没有显示/);
+  visible=true;
+  await step(25);
+  await assert.rejects(step(12),/没有隐藏/);
+});
+
+test('tab selection requires two distinct, loaded illustrations',async()=>{
+  let src='one';
+  const stage={locator:()=>({evaluateAll:async()=>src})};
+  const step=await demoGesture(page,stage,'hero-tabs',clip,assert.fail);
+  await assert.rejects(step(28),/没有切换/);
+  src='two';await step(28);
+  await assert.rejects(step(55),/没有切换/);
+  src='';await assert.rejects(step(55),/没有切换/);
+  src='three';await step(55);
+});

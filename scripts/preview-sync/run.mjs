@@ -9,6 +9,7 @@ import {browserTools,inspector} from './verify.mjs';
 import {capture} from './capture.mjs';
 import {actionFor} from './gestures.mjs';
 import {recordComponent} from './record.mjs';
+import {retryPages} from './retries.mjs';
 
 const background=process.env.MOTION_PREVIEW_WORKER==='1'&&typeof process.send==='function';
 let stage='checking',nextSpaceCheck=0,snapshot={};
@@ -45,7 +46,7 @@ const help=[
   '  --refresh     更新工具管理的预览，保留原有定制内容',
   '  --no-capture  仅构建官方组件和库，不录制网页',
   '  --jobs 2      同时处理的官网页数，最多 4',
-  '  --attempts 3  每个请求最多尝试次数，最多 5',
+  '  --attempts 3  每轮请求最多尝试次数，最多 5，设为 1 时关闭尾轮重录',
   '来源 '+Object.keys(sources).join(' ')
 ];
 async function main(){
@@ -177,7 +178,11 @@ async function main(){
   }
   // Use the same small bundles for targeted installs and a full first-time setup.
   // Save their results before processing the large icon sets and site queue.
-  const processBatch=async rowsToInstall=>{
+  const captureFailed=(row,error)=>{
+    if(error.code==='ENOSPC')throw error;
+    set(row,'review',message(error),{componentIssue:reasons.get(row.item.id),...(error.permanent?{permanent:true}:{})});
+  };
+  const processBatch=async (rowsToInstall,round=0)=>{
     waiting.clear();
     for(const row of rowsToInstall)if(row.action==='page')waiting.set(row.item.id,row);
     const build=rowsToInstall.filter(r=>r.action!=='page');
@@ -233,14 +238,16 @@ async function main(){
       }
     }
     const queue=[...waiting.values()];
-    if(queue.length)notify('recording');
+    const jobs=round?1:options.jobs;
+    const settings=round?{...options,jobs,round}:options;
+    if(queue.length)notify(round?'recovering':'recording');
     if(queue.length)console.log('准备检查公开演示 '+queue.length+' 项');
-    for(let i=0;i<queue.length;i+=options.jobs){
+    for(let i=0;i<queue.length;i+=jobs){
       await yieldToWorkbench();
       const group=[];
-      await parallel(queue.slice(i,i+options.jobs),options.jobs,async row=>{
-        try{group.push({row,record:await capture(row,runtime,options)})}
-        catch(error){set(row,'review',message(error),{componentIssue:reasons.get(row.item.id)})}
+      await parallel(queue.slice(i,i+jobs),jobs,async row=>{
+        try{group.push({row,record:await capture(row,runtime,settings)})}
+        catch(error){captureFailed(row,error)}
       });
       await accept(group,false);
       // The official video can be unavailable to this browser or have no
@@ -249,9 +256,9 @@ async function main(){
         if(!record.officialVideo||row.item.series==='sections'||report.entries[row.item.id]?.status!=='review')continue;
         reasons.set(row.item.id,report.entries[row.item.id].reason);
         try{
-          const recorded=await capture(row,runtime,{...options,recordOnly:true});
+          const recorded=await capture(row,runtime,{...settings,recordOnly:true});
           await accept([{row,record:recorded}],false);
-        }catch(error){set(row,'review',message(error),{componentIssue:reasons.get(row.item.id)})}
+        }catch(error){captureFailed(row,error)}
       }
       checkpoint();
     }
@@ -268,6 +275,20 @@ async function main(){
     if(options.audit)await processBatch(todo);
     else for(const batch of new Set(todo.map(installBatch)))
       await processBatch(todo.filter(row=>installBatch(row)===batch));
+    await retryPages(todo,options,report,async (queue,round)=>{
+      notify('recovering');
+      checkpoint();
+      console.log('自动重试第 '+round+' 轮 · '+queue.length+' 项');
+      await check.close();
+      check=null;
+      await runtime.close();
+      runtime=null;
+      await sleep(round===1?1500:5000);
+      await yieldToWorkbench();
+      runtime=await browserTools(true);
+      check=await inspector(runtime.browser);
+      await processBatch(queue,round);
+    });
     finish();
   }catch(error){
     report.error=message(error);

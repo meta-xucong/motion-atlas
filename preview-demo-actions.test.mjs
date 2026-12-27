@@ -5,13 +5,16 @@ import {plan} from './scripts/preview-sync/plan.mjs';
 import {siteAction,useGraphics} from './scripts/preview-sync/site-actions.mjs';
 
 const ids=new Set([
+  'ac-floating-navbar','ac-apple-cards-carousel','ac-block-features-with-sticky-scroll',
+  'ac-block-hero-section-with-tabs','cu-marketing-hero-analytics',
+  'ac-macbook-scroll','ac-block-multi-level-features-with-illustrations','motion-components-sparkline',
   'ac-link-preview','ac-notch','ac-stateful-button','ac-block-navbar-with-children',
   'ac-block-simple-navbar-with-hover-effects','ac-block-ribbon-gradient-shader',
   'ac-block-collapsible-sidebar','ac-block-stats-for-changelog','cu-grid-beam',
   'motion-vgpu-camera','motion-components-scroll-zoom-reveal'
 ]);
 
-test('only the eleven public demos use targeted gestures and all require moving footage',()=>{
+test('only listed public demos use targeted gestures and all require moving footage',()=>{
   const rows=plan({});
   assert.deepEqual(new Set(rows.filter(r=>demoAction(r.item.id)).map(r=>r.item.id)),ids);
   for(const {item,rule,action} of rows.filter(r=>ids.has(r.item.id))){

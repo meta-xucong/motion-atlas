@@ -7,7 +7,9 @@
 - 打开[使用指南 → 官网预览](http://127.0.0.1:4174/#guide)。进度按保留和新通过的条目计算，分母不含跳过项。验收完成的卡片自动更新，已打开的预览在关闭后再更新。未通过的保留现有预览或原创示意。
 - 工作台在独立进程里单路录制。可以随时暂停、继续或重试。暂停仅对本次服务生效。关闭网页后服务仍可继续运行。停止服务会中断任务，再启动时复用已通过验收的批次，重做尚未保存的部分。更新代码时保留 `.local-motion/`。
 - 同一目录只能运行一个安装或复验任务。打开第二个独立工作台时会等待已有任务。Codex 会话专用工作台只读取本地预览，不另起采集进程。
-- 后台启动或运行中断时会分别在 1、5、15 分钟后重试。缓存所在磁盘可用空间低于 1 GiB 时会在检查点停止，腾出空间后点「重试」。个别来源超时或验收未通过时，可查看 `.local-motion/sync/background.json` 的 `review` 条目，解决问题后重试。只读进度接口为 `GET /api/preview-sync`。
+- 普通队列跑完后，安装器会自动重试未通过的公开网页演示，最多两轮。每轮重开隔离浏览器，逐项重新获取、录制和复验。通过的项目不再排队。需要登录或额外授权、永久不可访问的页面不参与重试。已保护的本地预览保持原样。
+- 工作台显示「自动重录和复验」时仍在处理。可在 `.local-motion/sync/background.json` 查看 `retries` 中每轮的 ID 与上轮原因。等任务结束后，以 `entries` 里的最终状态为准，仍需处理的项目标为 `review`。只读进度接口为 `GET /api/preview-sync`。
+- 后台进程中断时会分别在 1、5、15 分钟后重试。缓存所在磁盘可用空间低于 1 GiB 时会在检查点停止，腾出空间后点「重试」。
 - 使用 `npm start -- --no-sync` 或设置环境变量 `MOTION_PREVIEW_SYNC=off` 关闭本次自动补齐，仍可使用已有本地预览。可用 `MOTION_PREVIEW_IDS=rb-aurora,ac-aurora-background` 或 `MOTION_PREVIEW_SOURCES=rb,ac` 限制启动范围，两者同时设置时取交集。
 
 需要 Codex 核对安装结果时，在项目根目录发送以下指令。
@@ -40,7 +42,7 @@ npm start -- --no-sync
 | 重做指定自动预览 | `npm run setup:local -- --refresh --ids rb-aurora` |
 | 复验已安装的案例 | `npm run audit:local` |
 
-`--dry-run` 仅读取计划。普通补齐按缺口增量执行，官网并发默认 2，范围 1 至 4。临时失败默认最多尝试 3 次，`--attempts` 可设为 1 至 5。一次只运行一个任务。Linux 上 Chromium 若提示缺少系统库，请按终端提示安装。已有兼容环境可设置 `ATLAS_CHROMIUM`、`ATLAS_FFMPEG` 指向对应可执行文件。
+`--dry-run` 仅读取计划。普通补齐按缺口增量执行，官网并发默认 2，范围 1 至 4。每轮临时请求失败默认最多尝试 3 次，`--attempts` 可设为 1 至 5。设为 1 时关闭队列结束后的额外重录。`--audit` 与 `--no-capture` 也不会发起重录。一次只运行一个任务。Linux 上 Chromium 若提示缺少系统库，请按终端提示安装。已有兼容环境可设置 `ATLAS_CHROMIUM`、`ATLAS_FFMPEG` 指向对应可执行文件。
 
 ## 怎样判断全量补齐
 
@@ -110,7 +112,16 @@ npm run audit:local -- --ids rb-hyperspeed,rb-liquid-ether,cu-halo-toast,shadcn-
 
 ## 定向复验交互实录
 
-普通启动已包含下列 11 项。更新后保留 `.local-motion/`，重启独立工作台即可重试缺失或过期的自动录制。已有的手工实录和定制组件会保留。需要单独检查时，先暂停后台补齐，在项目根目录运行以下命令。
+普通启动已包含下列案例。更新后保留 `.local-motion/`，重启独立工作台即可重试缺失或过期的自动录制。已有的手工实录和定制组件会保留。需要单独检查时，先暂停后台补齐，在项目根目录运行以下命令。
+
+笔记本滚动需出现屏幕展开，分层插图需在滚动时同步切换三段导航，折线图需随数据更新。录制器会检查对应的尺寸、高亮状态或路径变化，再验收编码后的实际播放。
+
+```sh
+npm run setup:local -- --ids ac-macbook-scroll,ac-block-multi-level-features-with-illustrations,motion-components-sparkline
+npm run audit:local -- --ids ac-macbook-scroll,ac-block-multi-level-features-with-illustrations,motion-components-sparkline
+```
+
+其余交互实录可用下面的命令单独复验。
 
 ```sh
 npm run setup:local -- --ids ac-link-preview,ac-notch,ac-stateful-button,ac-block-navbar-with-children,ac-block-simple-navbar-with-hover-effects,ac-block-ribbon-gradient-shader,ac-block-collapsible-sidebar,ac-block-stats-for-changelog,cu-grid-beam,motion-vgpu-camera,motion-components-scroll-zoom-reveal

@@ -26,6 +26,7 @@ const actions=new Map([
   ['ac-block-footer-with-big-text','footer'],
   ['ac-block-testimonials-photo-carousel','next'],['ac-block-testimonials-photo-carousel-tall','next'],
   ['ac-block-login-signup-minimal','fields'],['ac-block-login-with-socials-and-email','fields'],
+  ['ac-block-simple-login-with-grid-lines','fields'],
   ['ac-block-premium-auth-split','fields'],['ac-block-registration-form-with-images','fields'],
   ['ac-block-signup-with-guide-lines','fields'],['ac-block-simple-centered-contact-form','fields'],
   ['ac-block-contact-with-dither-image','fields'],

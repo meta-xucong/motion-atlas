@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const action=$('syncAction'),meter=$('syncMeter');
 const states={
   queued:'等待启动',checking:'检查本地缓存',preparing:'准备依赖',building:'构建和验收组件',
-  recording:'录制和验收演示',waiting:'等待其他任务',retrying:'稍后自动重试',
+  recording:'录制和验收演示',recovering:'自动重录和复验',waiting:'等待其他任务',retrying:'稍后自动重试',
   paused:'已暂停',failed:'补齐中断',partial:'部分待复查',complete:'检查完成','low-space':'可用空间不足'
 };
 const endpoint='/api/preview-sync';

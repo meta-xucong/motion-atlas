@@ -1,6 +1,14 @@
 // These public demos need a specific control, a stable crop, or a scrollable
 // viewport. Keep this list separate from the library-wide gesture heuristics.
 const actions=new Map([
+  ['ac-floating-navbar','floating-nav'],
+  ['ac-apple-cards-carousel','apple-carousel'],
+  ['ac-block-features-with-sticky-scroll','sticky-panels'],
+  ['ac-block-hero-section-with-tabs','hero-tabs'],
+  ['cu-marketing-hero-analytics','analytics'],
+  ['ac-macbook-scroll','macbook'],
+  ['ac-block-multi-level-features-with-illustrations','feature-tour'],
+  ['motion-components-sparkline','sparkline'],
   ['ac-link-preview','link-preview'],
   ['ac-notch','notch'],
   ['ac-stateful-button','stateful'],
@@ -16,6 +24,43 @@ const actions=new Map([
 export const demoAction=id=>actions.get(id);
 
 export async function focusArea(stage,action){
+  if(action==='floating-nav'){
+    const b=await stage.boundingBox();
+    return {...b,y:b.y+18,height:490};
+  }
+  if(action==='hero-tabs'){
+    const bar=stage.getByRole('button',{name:'Portfolio',exact:true}).first();
+    await bar.waitFor({state:'visible'});
+    await bar.evaluate(n=>window.scrollBy({top:n.getBoundingClientRect().top-200,behavior:'instant'}));
+    await stage.page().waitForTimeout(360);
+    const b=await bar.boundingBox(),outer=await stage.boundingBox();
+    if(!b||!outer)throw Error('标签栏尚未就绪');
+    return {...outer,y:b.y-48,height:780};
+  }
+  if(action==='feature-tour'){
+    // The docs center a 2,500px block in an overflow-hidden wrapper. Give
+    // that wrapper a viewport so the demo's own sticky nav can track scroll.
+    await stage.locator('#one-api').waitFor({state:'visible'});
+    await stage.evaluate(node=>{
+      node.style.display='block';
+      node.style.height='770px';
+      node.style.setProperty('overflow-y','auto','important');
+      node.style.scrollbarWidth='none';
+      node.scrollIntoView({block:'center',behavior:'instant'});
+      node.scrollTop+=node.querySelector('#one-api').getBoundingClientRect().top-node.getBoundingClientRect().top-44;
+    });
+    await stage.page().waitForTimeout(500);
+    const b=await stage.boundingBox();
+    if(!b||b.height>780||b.height<700)throw Error('分层插图视口未就绪');
+    return b;
+  }
+  if(action==='sparkline'){
+    const chart=stage.locator('svg:has(path[stroke][d])').first();
+    await chart.waitFor({state:'visible'});
+    const b=await chart.boundingBox();
+    if(!b||b.width<100||b.height<30)throw Error('折线图尚未就绪');
+    return {x:b.x-54,y:b.y-80,width:b.width+108,height:b.height+156};
+  }
   if(action==='stateful'){
     const b=await stage.getByRole('button',{name:'Send message',exact:true}).boundingBox();
     if(!b)throw Error('示例按钮不可见');
@@ -72,6 +117,137 @@ export async function demoGesture(page,stage,action,clip,click){
     await page.mouse.move(x+3,y,{steps:3});
   };
   const button=name=>stage.getByRole('button',{name,exact:true});
+  if(action==='floating-nav'){
+    const link=stage.getByRole('link',{name:'About',exact:true}).first();
+    await page.mouse.move(clip.x+clip.width/2,clip.y+clip.height*.65);
+    const visible=()=>link.evaluate(n=>{
+      for(let p=n;p;p=p.parentElement){
+        const style=getComputedStyle(p);
+        if(style.position==='fixed')return Number(style.opacity)>.8;
+      }
+      return false;
+    });
+    return async i=>{
+      if(i>=3&&i<8)await page.mouse.wheel(0,16);
+      if(i===12&&await visible())throw Error('浮动导航没有隐藏');
+      if(i>=13&&i<18)await page.mouse.wheel(0,-16);
+      if(i===25){
+        if(!await visible())throw Error('回滚时浮动导航没有显示');
+        await move(link);
+      }
+    };
+  }
+  if(action==='apple-carousel'){
+    const card=stage.locator('button:has(img)').first();
+    const image=card.locator('img').first();
+    await image.evaluate(n=>n.decode());
+    const initial=(await image.boundingBox()).x;
+    await page.mouse.move(clip.x+clip.width*.48,clip.y+clip.height*.55);
+    return async i=>{
+      if(i>=4&&i<20)await page.mouse.wheel(25,0);
+      if(i===30){
+        if((await image.boundingBox()).x>initial-200)
+          throw Error('横向滚动未切换卡片');
+        await stage.locator('button:has(img)').nth(1).locator('img').first().evaluate(n=>n.decode());
+      }
+    };
+  }
+  if(action==='sticky-panels'){
+    const images=stage.locator('img:visible');
+    for(let i=0;i<3;i++)await images.nth(i).evaluate(n=>n.decode());
+    await page.mouse.move(clip.x+clip.width/2,clip.y+clip.height/2);
+    await page.mouse.wheel(0,-630);
+    await page.waitForTimeout(480);
+    const transform=()=>images.first().evaluate(n=>getComputedStyle(n.parentElement.parentElement).transform);
+    const first=await transform();
+    return async i=>{
+      if(i>=6&&i<48)await page.mouse.wheel(0,30);
+      if(i===54&&first===await transform())throw Error('粘性滚动未触发插图转场');
+    };
+  }
+  if(action==='hero-tabs'){
+    const current=()=>stage.locator('img:visible').evaluateAll(nodes=>nodes.filter(n=>n.width>280&&n.naturalWidth).map(n=>n.currentSrc).join('|'));
+    const first=await current();
+    let second;
+    return async i=>{
+      if(i===4||i===30)await click(await center(button(i===4?'Portfolio':'Pricing').first()));
+      if(i===28||i===55){
+        const src=await current();
+        if(!src||src===first||src===second)throw Error('标签页没有切换到新示例');
+        second=src;
+      }
+    };
+  }
+  if(action==='analytics'){
+    // Start at the native reveal, not an empty loading grid. Do not press
+    // either of the sales buttons or scroll a static screenshot.
+    await stage.getByRole('button',{name:'Deploy Now'}).first().evaluate(async button=>{
+      const end=performance.now()+6500;
+      while(performance.now()<end){
+        if(Number(getComputedStyle(button.parentElement).opacity)>.05)return;
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+      }
+      throw Error('数据面板未开始显示');
+    });
+    return async()=>{};
+  }
+  if(action==='feature-tour'){
+    const panels=['one-api','failover','load-balancing'];
+    const offsets=[];
+    for(const id of panels){
+      const panel=stage.locator('#'+id);
+      const image=panel.locator('img:visible').first();
+      await image.evaluate(img=>img.decode());
+      offsets.push((await panel.boundingBox()).y);
+    }
+    const colors=()=>stage.locator('nav a').evaluateAll(links=>links.map(a=>getComputedStyle(a).color));
+    const [active,inactive]=await colors();
+    if(!active||!inactive||active===inactive)throw Error('未找到分层插图导航');
+    await page.mouse.move(clip.x+clip.width*.7,clip.y+clip.height/2);
+    return async i=>{
+      const part=i<30?0:1;
+      const step=i-(part?33:6);
+      if(step>=0&&step<16){
+        const distance=offsets[part+1]-offsets[part];
+        const position=t=>Math.round(distance*(1-Math.cos(t*Math.PI/16))/2);
+        await page.mouse.wheel(0,position(step+1)-position(step));
+      }
+      if(i===29||i===59){
+        const nav=await colors();
+        if(nav[part+1]!==active||nav[part]===active)throw Error('分层插图导航未跟随滚动');
+      }
+    };
+  }
+  if(action==='macbook'){
+    const screen=stage.locator('img:visible').first();
+    await screen.evaluate(n=>n.decode());
+    await page.mouse.move(clip.x+clip.width/2,clip.y+clip.height/2);
+    await page.mouse.wheel(0,-420);
+    await page.waitForTimeout(450);
+    const folded=await screen.boundingBox();
+    if(!folded||folded.width<200)throw Error('笔记本屏幕尚未就绪');
+    return async i=>{
+      if(i>=3&&i<30)await page.mouse.wheel(0,20);
+      if(i===33){
+        const open=await screen.boundingBox();
+        // Document movement alone is not evidence that the lid opened.
+        if(!open||open.width<folded.width+40||open.height<folded.height+60)
+          throw Error('滚动未触发屏幕展开');
+      }
+    };
+  }
+  if(action==='sparkline'){
+    const line=stage.locator('svg path[stroke][d]').first();
+    const first=await line.getAttribute('d');
+    let changed=false;
+    return async i=>{
+      if(i%6===0&&!changed){
+        const current=await line.getAttribute('d');
+        changed=!!(first&&current&&first!==current);
+      }
+      if(i===81&&!changed)throw Error('折线图数据没有更新');
+    };
+  }
   if(action==='stateful'){
     // This is an isolated state transition demo, not a messaging form.
     // Never apply this exception to generic controls or allow network traffic.

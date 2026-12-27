@@ -91,14 +91,15 @@ async function prepare(page,row,attempt){
   // mounts. Start there, before the entry transition has completed.
   if(siteAction(item.id)==='polar'){
     await stage.locator('svg.recharts-surface .recharts-radar-polygon path,svg.recharts-surface .recharts-radial-bar-sectors path').first().waitFor({state:'attached',timeout:3200}).catch(()=>{});
-  }else{
+  }else if(siteAction(item.id)!=='analytics'){
     if(item.sourceId!=='rb')await page.waitForLoadState('load',{timeout:8500}).catch(()=>{});
     if(item.sourceId==='shadcn')await page.waitForTimeout(850);
     await page.waitForTimeout(650);
   }
   // Hydrating docs can reset scroll position after the first scrollIntoView.
   const centered=item.sourceId==='ac'&&item.series!=='interactions';
-  if(item.id==='ac-stateful-button'||item.id==='ac-block-navbar-with-children'){
+  if(['stateful','navigation-menu','floating-nav','apple-carousel','hero-tabs','sticky-panels','feature-tour','macbook'].includes(siteAction(item.id))||
+      item.id==='ac-block-simple-login-with-grid-lines'){
     await page.waitForLoadState('networkidle',{timeout:6500}).catch(()=>{});
     await stage.waitFor({state:'visible'});
   }
@@ -168,7 +169,7 @@ async function prepare(page,row,attempt){
   }
   const pad=['ac-notch','ac-block-ribbon-gradient-shader'].includes(item.id)?2:centered?24:2;
   const device=['magic-android','magic-iphone'].includes(item.id);
-  const clip=full?{x:0,y:0,width:w,height:h}:crop(device?{...area,x:area.x-180,width:area.width+360}:area,{width:w,height:h},pad,item.sourceId==='ac'?110:52);
+  const clip=full&&!detail?{x:0,y:0,width:w,height:h}:crop(device?{...area,x:area.x-180,width:area.width+360}:area,{width:w,height:h},pad,item.sourceId==='ac'?110:52);
   if(clip.width<80||clip.height<48)throw Error('演示区域过小');
   if(!full&&!await stage.evaluate((node,b)=>node.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),clip))
     throw Error('演示区域被遮挡');
@@ -184,7 +185,7 @@ async function film(page,row,stage,clip,attempt,centered){
   const replay=row.item.id==='cu-svg-shapes-animated'?stage.getByRole('button',{name:'Replay animations',exact:true}).first():null;
   const slide=/card-stack|slider|swipe|carousel|compare|gallery/.test(row.item.id);
   const drag=row.item.sourceId==='dnd'||slide||/drag|sortable/.test(row.item.id);
-  const documentScroll=/^ac-(tracing-beam|google-gemini-effect|timeline|resizable-navbar|parallax-scroll(?:-2)?|hero-parallax|container-scroll-animation|block-blog-content-with-toc)$/.test(row.item.id)&&
+  const documentScroll=/^ac-(macbook-scroll|block-features-with-sticky-scroll|tracing-beam|google-gemini-effect|timeline|resizable-navbar|parallax-scroll(?:-2)?|hero-parallax|container-scroll-animation|block-blog-content-with-toc)$/.test(row.item.id)&&
     (await stage.boundingBox())?.height>h+350;
   const scroll=!documentScroll&&/scroll|parallax|wheel/.test(row.item.id)&&await stage.evaluate(el=>
     [el,...el.querySelectorAll('*')].some(n=>n.scrollHeight>n.clientHeight+50&&/scroll|auto/.test(getComputedStyle(n).overflowY)));
@@ -220,7 +221,10 @@ async function film(page,row,stage,clip,attempt,centered){
   // shader over seven seconds at its natural speed rather than a short loop.
   const ribbon=row.item.id==='ac-block-ribbon-gradient-shader';
   const interval=ribbon?125:85;
-  const begin=Date.now(),total=ribbon?56:row.item.id==='ac-stateful-button'?74:row.item.sourceId==='cu'?54:34;
+  // Sparkline updates about every 2.8 seconds. Include two real data changes.
+  const total=siteAction(row.item.id)==='sparkline'?82:['feature-tour','sticky-panels','hero-tabs'].includes(siteAction(row.item.id))||row.item.id==='ac-stars-background'?60:
+    ribbon?56:row.item.id==='ac-stateful-button'?74:row.item.sourceId==='cu'?54:34;
+  const begin=Date.now();
   for(let i=0;i<total;i++){
     if(gesture)await gesture(i);
     else{
@@ -288,17 +292,18 @@ export async function capture(row,runtime,options){
     if(film)return film;
   }
   if(!encoder&&!rule.static)throw Error('未找到 FFmpeg');
-  return retry(async attempt=>{
-    const gpu=useGraphics(item.id);
+  return retry(async n=>{
+    const attempt=n+(options.round||0);
+    const gpu=useGraphics(item.id)||options.round===2&&item.sourceId==='ac';
     const browser=gpu&&runtime.graphics?await runtime.graphics():runtime.browser;
     const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
     const shapes=item.id==='cu-svg-shapes-animated';
     const contrast=/^ac-(background-ripple-effect|block-keyboard-illustration|block-footer-with-big-text)$/.test(item.id);
-    const fine=contrast||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
+    const fine=contrast||siteAction(item.id)==='sparkline'||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
     const dark=shapes||contrast||item.id==='cu-grid-beam'||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
       /^cu-(texture-card|marketing-feature-code)$/.test(item.id)&&attempt>1;
     const viewport=item.id==='motion-components-scroll-zoom-reveal'?{width:1072,height:482}:
-      item.id==='ac-block-ribbon-gradient-shader'?{width:1840,height:1060}:
+      item.id==='ac-block-ribbon-gradient-shader'||siteAction(item.id)==='feature-tour'?{width:1840,height:1060}:
       item.id==='ac-link-preview'?{width:960,height:960}:
       full?{width:840,height:526}:{width:1220,height:960};
     const page=await browser.newPage({viewport,deviceScaleFactor:shapes||rule.static||fine?2:full||item.sourceId==='magic'?1:.8,
