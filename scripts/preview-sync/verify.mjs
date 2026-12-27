@@ -3,6 +3,7 @@ import path from 'node:path';
 import {hash,work} from './plan.mjs';
 import {command,has,load,tools} from './storage.mjs';
 import {difference} from './record.mjs';
+import {carouselGesture,exerciseCarousel} from './carousel.mjs';
 
 export async function browserTools(capture){
   // Do not prune other Playwright installations when preparing a new runtime.
@@ -142,7 +143,15 @@ export async function inspector(browser){
       const e=(record||row.previous)?.evidence;
       return e?.frames?e.peak/e.frames:0;
     })):[];
+    const gestureErrors=[];
     for(let i=0;i<group.length;i++){
+      const gesture=carouselGesture(group[i].row.item.id);
+      if(gesture&&before[i].mode==='native'&&!group[i].row.previous?.protected){
+        const frame=page.locator('[data-preview]').nth(i).frameLocator('iframe');
+        try{await exerciseCarousel(page,frame,gesture,sample)}
+        catch(error){gestureErrors[i]='轮播交互未通过 '+error.message.slice(0,180)}
+        continue;
+      }
       if(group[i].row.rule.static||measure(frames[i]).moved||before[i].video)continue;
       const x=i%3*tile.width,y=Math.floor(i/3)*tile.height;
       const row=group[i].row;
@@ -204,7 +213,7 @@ export async function inspector(browser){
       const issue=(!v||v.mode!==mode&&!(v.mode==='adapted'&&mode==='native'))?'预览未挂载或已回退':
         !v.valid||v.paused||v.video&&(!video||playing[i].paused||playing[i].time===before[i].time||playing[i].decoded<=before[i].decoded)?'视频解码或自动播放失败':!m.visible?'画面空白或对比度过低':
         !staticRef&&!m.moved?'未检测到有效变化':'';
-      return {row,record,issue,...m};
+      return {row,record,issue:gestureErrors[i]||issue,...m};
     });
   }
   async function inspectWithRemount(group){

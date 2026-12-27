@@ -137,7 +137,10 @@ export function plan(options,existing={},catalog=items){
     // A component-only run must not replace an already working film.
     const preserve=needsLive&&options['no-capture']&&(previous?.legacy||previous?.intact&&['reel','adapted'].includes(previous.mode));
     const missingLive=needsLive&&previous?.mode!=='native'&&previous?.live?.mode!=='native';
-    const keep=previous&&(previous.protected||preserve||(!options.refresh&&!missingLive&&!needsVideo&&previous.version===version&&previous.intact));
+    // Retry the bundled carousel if an earlier player check left only a
+    // web recording. Never replace hand-maintained or working native demos.
+    const missingCarousel=item.sourceId==='embla'&&previous?.mode==='reel';
+    const keep=previous&&(previous.protected||preserve||(!options.refresh&&!missingLive&&!missingCarousel&&!needsVideo&&previous.version===version&&previous.intact));
     const action=options.audit?(previous?'audit':'missing'):keep?'keep':rule.skip?'skip':
       options['no-capture']&&rule.kind==='page'?'skip':rule.kind;
     return {item,rule,version,action,previous};

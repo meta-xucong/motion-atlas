@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {plan} from './scripts/preview-sync/plan.mjs';
 import {retryPages} from './scripts/preview-sync/retries.mjs';
 import {demoGesture} from './scripts/preview-sync/demo-actions.mjs';
+import {carouselGesture} from './scripts/preview-sync/carousel.mjs';
 
 const ids=new Set([
   'ac-floating-navbar','ac-macbook-scroll','ac-apple-cards-carousel','ac-stars-background',
@@ -62,6 +63,20 @@ test('no extra browser or re-recording for audit, no-capture, single attempt or 
 const clip={x:0,y:0,width:750,height:620};
 const noop=async()=>{};
 const page={mouse:{move:noop,wheel:noop},waitForTimeout:noop};
+test('a managed carousel recording can regain its component while protected and working previews stay put',()=>{
+  const ids=new Set(['embla-wheel-gestures']);
+  const [row]=plan({ids});
+  const prior={version:row.version,mode:'reel',intact:true};
+  const action=more=>plan({ids},{[row.item.id]:{...prior,...more}})[0].action;
+  assert.equal(action({}),'package');
+  assert.equal(action({mode:'native'}),'keep');
+  assert.equal(action({protected:true}),'keep');
+  assert.equal(plan({ids,audit:true},{[row.item.id]:prior})[0].action,'audit');
+  assert.equal(carouselGesture('embla-wheel-gestures'),'wheel-gestures');
+  assert.equal(carouselGesture('embla-progress'),'progress');
+  assert.equal(carouselGesture('embla-scroll-bar'),'scroll-bar');
+  assert.equal(carouselGesture('ac-apple-cards-carousel'),undefined);
+});
 const stageWith=node=>({locator:()=>({first:()=>node})});
 test('moving the document without opening the MacBook does not qualify',async()=>{
   let bounds={x:120,y:300,width:570,height:200};
