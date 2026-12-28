@@ -1,6 +1,9 @@
 // These public demos need a specific control, a stable crop, or a scrollable
 // viewport. Keep this list separate from the library-wide gesture heuristics.
 const actions=new Map([
+  ['ac-block-navbar-pill','pill-links'],
+  ['ac-interactions-pixel-prompt-button','pixel-hover'],
+  ['ac-interactions-paper-plane-send','plane-hover'],
   ['shadcn-message-scroller','message-scroll'],
   ['ac-block-background-with-lines','trail-hero'],
   ['ac-block-background-with-shooting-stars','trail-hero'],
@@ -36,6 +39,31 @@ const actions=new Map([
   ['motion-components-scroll-zoom-reveal','zoom-reveal']
 ]);
 export const demoAction=id=>actions.get(id);
+
+// A fast image can finish before the gallery has attached its load handler.
+// Decoding alone can leave a sharp file behind the site's loading blur.
+// Replay only the missed load notification, never change source or styles.
+export async function prepareCards(nodes){
+  const cards=nodes.slice(0,3);
+  if(cards.length<3)throw Error('轮播需三张图片');
+  await Promise.all(cards.map(async image=>{
+    image.loading='eager';
+    await image.decode();
+    if(!image.complete||image.naturalWidth<160||image.naturalHeight<120)
+      throw Error('轮播原图未解码');
+    if(image.classList.contains('blur-sm'))image.dispatchEvent(new Event('load'));
+  }));
+  const clear=image=>{
+    const filter=image.ownerDocument.defaultView.getComputedStyle(image).filter;
+    return image.isConnected&&image.complete&&image.naturalWidth>0&&
+      !image.classList.contains('blur-sm')&&(filter==='none'||filter==='blur(0px)');
+  };
+  for(let n=0;n<30;n++){
+    if(cards.every(clear))return;
+    await new Promise(resolve=>setTimeout(resolve,75));
+  }
+  throw Error('轮播图仍处于加载模糊状态');
+}
 const entrances=['noise-hero','nav-hero','highlight'];
 export const hasEntrance=id=>entrances.includes(demoAction(id));
 
@@ -230,6 +258,25 @@ export async function demoGesture(page,stage,action,clip,click){
     await page.mouse.move(x+3,y,{steps:3});
   };
   const button=name=>stage.getByRole('button',{name,exact:true});
+  if(action==='pill-links'){
+    const labels=['Team','Projects','Calendar','Reports','Team'];
+    const nav=stage.locator('nav');
+    return async i=>{
+      if(i>=4&&i<29&&(i-4)%5===0)await move(nav.getByRole('link',{name:labels[(i-4)/5],exact:true}));
+    };
+  }
+  if(action==='plane-hover'||action==='pixel-hover'){
+    // Hover only. Do not click a submit or clipboard button.
+    const plane=action==='plane-hover';
+    const target=plane?stage.locator('form button[type=submit]'):button('Generate & copy prompt');
+    const {x,y}=await center(target);
+    const width=(await target.boundingBox()).width;
+    return async i=>{
+      if(i===3||i===21)await page.mouse.move(x-width*.35,y);
+      if(i>3&&i<16)await page.mouse.move(x+width*((i-4)/11-.5)*.8,y);
+      if(i===16||i===30)await page.mouse.move(clip.x+20,clip.y+20);
+    };
+  }
   if(action==='message-scroll'){
     // The empty chat's reset tooltip can pass a pixel check. Use the site's
     // prefilled, read-only Scroll Status demo, never its message form.
@@ -435,7 +482,9 @@ export async function demoGesture(page,stage,action,clip,click){
   if(action==='apple-carousel'){
     const card=stage.locator('button:has(img)').first();
     const image=card.locator('img').first();
-    await image.evaluate(n=>n.decode());
+    const cards=stage.locator('button:has(img) img');
+    await cards.nth(2).waitFor({state:'attached'});
+    await cards.evaluateAll(prepareCards);
     const initial=(await image.boundingBox()).x;
     await page.mouse.move(clip.x+clip.width*.48,clip.y+clip.height*.55);
     return async i=>{

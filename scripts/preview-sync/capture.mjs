@@ -94,7 +94,7 @@ async function prepare(page,row,attempt){
   // Polar charts without tooltips only animate when the first data path
   // mounts. Start there, before the entry transition has completed.
   if(siteAction(item.id)==='polar'){
-    await stage.locator('svg.recharts-surface .recharts-radar-polygon path,svg.recharts-surface .recharts-radial-bar-sectors path').first().waitFor({state:'attached',timeout:3200}).catch(()=>{});
+    await stage.locator('svg.recharts-surface .recharts-radar-polygon path,svg.recharts-surface .recharts-radial-bar-sectors path,svg.recharts-surface .recharts-pie-sector path').first().waitFor({state:'attached',timeout:3200}).catch(()=>{});
   }else if(siteAction(item.id)!=='analytics'){
     if(item.sourceId!=='rb')await page.waitForLoadState('load',{timeout:8500}).catch(()=>{});
     if(item.sourceId==='shadcn')await page.waitForTimeout(850);
@@ -314,10 +314,10 @@ export async function capture(row,runtime,options){
     const browser=gpu&&runtime.graphics?await runtime.graphics():runtime.browser;
     const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
     const shapes=item.id==='cu-svg-shapes-animated';
-    const contrast=/^ac-(background-ripple-effect|block-keyboard-illustration|block-footer-with-big-text)$/.test(item.id);
+    const contrast=/^ac-(background-ripple-effect|block-keyboard-illustration|block-footer-with-big-text|block-navbar-pill)$/.test(item.id);
     const heroTrail=siteAction(item.id)==='trail-hero';
     const stars=heroTrail||item.id==='ac-shooting-stars'||item.id==='ac-stars-background';
-    const fine=contrast||stars||['sparkline','inline-icon','waitlist'].includes(siteAction(item.id))||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
+    const fine=contrast||stars||['sparkline','inline-icon','waitlist','plane-hover','pixel-hover'].includes(siteAction(item.id))||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
     const dark=shapes||contrast||item.id==='ac-block-background-with-shooting-stars'||item.id==='cu-grid-beam'||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
       /^cu-(texture-card|marketing-feature-code)$/.test(item.id)&&attempt>1;
     const viewport=item.id==='motion-components-scroll-zoom-reveal'?{width:1072,height:482}:
@@ -376,6 +376,7 @@ export async function capture(row,runtime,options){
       await command(encoder,['-loglevel','error','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0',
         '-an','-threads','2','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v',encoder.includes('ffmpeg-1011')?'libvpx':'libvpx-vp9','-b:v','1600k','-deadline','realtime','-cpu-used','6','-pix_fmt','yuv420p',tmp],{input:Buffer.concat(frames),timeout:30000});
       const note=heroTrail?'官网实录 · 两款背景共用流星首屏 · 细线增亮':
+        ['plane-hover','pixel-hover'].includes(siteAction(item.id))?'官网实录 · 仅展示悬停':
         stars?'官网实录 · 分层展示 · 细线增亮':
         item.id==='ac-background-ripple-effect'?'官网组件实录 · 高对比度配色':'官网公开演示实录 · 静音循环';
       return {mode:'reel',file:storeAsset(fs.readFileSync(tmp),'webm'),note};

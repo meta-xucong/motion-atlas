@@ -5,6 +5,7 @@ import {plan} from './scripts/preview-sync/plan.mjs';
 import {siteAction,useGraphics} from './scripts/preview-sync/site-actions.mjs';
 
 const ids=new Set([
+  'ac-block-navbar-pill','ac-interactions-pixel-prompt-button','ac-interactions-paper-plane-send',
   'shadcn-message-scroller','ac-block-background-with-lines','ac-block-background-with-shooting-stars',
   'ac-block-faqs-with-dashed-lines',
   'ac-dither-shader','ac-interactions-gooey-waitlist','motion-vgpu-colours',

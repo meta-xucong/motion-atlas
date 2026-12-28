@@ -33,6 +33,7 @@ const actions=new Map([
   ['motion-components-mask-wipe','motion-tabs'],['motion-components-page-curtain','motion-tabs'],
   ['motion-components-parallax-layers','motion-scroll'],['motion-components-scroll-spotlight','motion-scroll'],
   ['motion-components-overlay','demo-dialog'],['motion-components-sheet','demo-dialog'],
+  ['shadcn-chart-pie-donut','polar'],
   ['shadcn-button','focus-control'],['shadcn-button-group','focus-control'],
   ['shadcn-field','fields'],['shadcn-input','focus-control'],['shadcn-hover-card','hover-card'],
   ['shadcn-tabs','tab'],['shadcn-toggle-group','tab'],['shadcn-form','fields'],

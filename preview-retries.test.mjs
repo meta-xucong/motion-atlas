@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {plan} from './scripts/preview-sync/plan.mjs';
 import {allowPageFallback,retryPreviews} from './scripts/preview-sync/retries.mjs';
 import {chartFiles} from './scripts/preview-sync/storage.mjs';
-import {demoGesture,hasEntrance,pixelCanvasReady,recoverEntrance,waitForPixelCanvas} from './scripts/preview-sync/demo-actions.mjs';
+import {demoGesture,hasEntrance,pixelCanvasReady,prepareCards,recoverEntrance,waitForPixelCanvas} from './scripts/preview-sync/demo-actions.mjs';
 import {carouselGesture} from './scripts/preview-sync/carousel.mjs';
 import {checkVideoPixels} from './public/assets/preview-health.js';
 import {selector} from './scripts/preview-sync/capture.mjs';
@@ -123,6 +123,32 @@ test('recover an interrupted source download and failed component checks with th
 const clip={x:0,y:0,width:750,height:620};
 const noop=async()=>{};
 const page={mouse:{move:noop,wheel:noop},waitForTimeout:noop};
+test('the carousel waits for three decoded images and replays only missed load notifications',async()=>{
+  const loads=[];
+  const card=(id,blurred)=>({
+    complete:true,naturalHeight:480,naturalWidth:320,isConnected:true,
+    classList:{contains:name=>name==='blur-sm'&&blurred},
+    ownerDocument:{defaultView:{getComputedStyle:()=>({filter:blurred?'blur(4px)':'none'})}},
+    decode:noop,dispatchEvent:e=>{assert.equal(e.type,'load');loads.push(id);blurred=false}
+  });
+  const trio=[card(0,true),card(1,false),card(2,true)];
+  await prepareCards([...trio,card(3,true)]);
+  assert.deepEqual(loads,[0,2]);
+  await assert.rejects(prepareCards(trio.slice(0,2)),/三张/);
+  trio[2].naturalWidth=0;
+  await assert.rejects(prepareCards(trio),/未解码/);
+  assert.deepEqual(loads,[0,2]);
+});
+test('sensitive demo controls are hover-only',async()=>{
+  for(const action of ['plane-hover','pixel-hover']){
+    const element={boundingBox:async()=>({x:120,y:140,width:84,height:40}),click:assert.fail};
+    const stage={locator:()=>element,getByRole:()=>element};
+    const moves=[];
+    const step=await demoGesture({mouse:{move:(x,y)=>moves.push([x,y]),click:assert.fail}},stage,action,clip,assert.fail);
+    for(let i=0;i<34;i++)await step(i);
+    assert.ok(moves.length>10);
+  }
+});
 test('message scroller requires both directions inside the populated viewport, with no clicks',async()=>{
   const list={scrollHeight:2000,clientHeight:400,scrollTop:0};
   let offline=false;
@@ -328,8 +354,13 @@ test('the carousel must actually move horizontally, image loading is insufficien
   let x=300,delta=0;
   const image={evaluate:noop,boundingBox:async()=>({x})};
   const card=stageWith(image);
-  const stage={locator:()=>({first:()=>card,nth:()=>card})};
+  let ready=false;
+  const stage={locator:sel=>sel==='button:has(img) img'?{
+    nth:i=>({waitFor:async opts=>{assert.equal(i,2);assert.equal(opts.state,'attached')}}),
+    evaluateAll:async fn=>{assert.equal(fn,prepareCards);ready=true}
+  }:{first:()=>card,nth:()=>card}};
   const step=await demoGesture({mouse:{move:noop,wheel:async(dx,dy)=>{assert.equal(dy,0);delta+=dx}}},stage,'apple-carousel',clip,assert.fail);
+  assert.ok(ready);
   for(let i=0;i<30;i++)await step(i);
   assert.equal(delta,400);
   await assert.rejects(step(30),/未切换卡片/);
