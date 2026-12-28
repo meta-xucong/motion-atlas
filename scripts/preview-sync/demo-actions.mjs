@@ -1,6 +1,9 @@
 // These public demos need a specific control, a stable crop, or a scrollable
 // viewport. Keep this list separate from the library-wide gesture heuristics.
 const actions=new Map([
+  ['ac-dither-shader','dither'],
+  ['ac-interactions-gooey-waitlist','waitlist'],
+  ['motion-vgpu-colours','colours'],
   ['ac-shooting-stars','shooting-star'],
   ['ac-stars-background','star-field'],
   ['ac-block-hero-section-with-noise-background','noise-hero'],
@@ -92,6 +95,16 @@ export async function waitForPixelCanvas(stage){
 }
 
 export async function focusArea(stage,action){
+  if(action==='dither'){
+    const b=await stage.locator('canvas[aria-label="Dithered image"]').boundingBox();
+    if(!b||b.width<260||b.height<150)throw Error('抖色示例未就绪');
+    return {x:b.x-25,y:b.y-25,width:b.width+50,height:b.height+50};
+  }
+  if(action==='waitlist'){
+    const b=await stage.getByRole('button',{name:'Join the waitlist',exact:true}).boundingBox();
+    if(!b)throw Error('候补按钮未就绪');
+    return {x:b.x+b.width/2-235,y:b.y+b.height/2-110,width:470,height:220};
+  }
   if(action==='inline-icon'){
     const title=stage.locator('h2:has(> div > svg)').first();
     const b=await title.locator('..').boundingBox();
@@ -203,6 +216,50 @@ export async function demoGesture(page,stage,action,clip,click){
     await page.mouse.move(x+3,y,{steps:3});
   };
   const button=name=>stage.getByRole('button',{name,exact:true});
+  if(action==='waitlist'){
+    const open=button('Join the waitlist');
+    // Only the non-submit expander in this public demo may be clicked. The
+    // newly revealed submit control is intentionally never activated.
+    if(page.url()!=='https://ui.aceternity.com/interactions/gooey-waitlist'||
+      !await open.evaluate(n=>n.type==='button'&&!n.closest('a')&&!n.disabled))
+      throw Error('候补框展开按钮已改变');
+    await page.waitForTimeout(1150);
+    await page.context().setOffline(true);
+    const input=stage.locator('input[type="email"]');
+    return async i=>{
+      if(i===3)await open.click();
+      if(i===11)await input.waitFor({state:'visible'});
+      if(i>=12&&i<=23)await input.pressSequentially('motion-atlas'[i-12]);
+      if(i===28&&await input.inputValue()!=='motion-atlas')throw Error('候补框未展开或输入未生效');
+    };
+  }
+  if(action==='dither'){
+    // The first preview on this page is a still. Record the interactive
+    // example's own canvas and exercise its real pattern and threshold controls.
+    const canvas=stage.locator('canvas[aria-label="Dithered image"]');
+    const slider=stage.locator('input[type=range][step="0.05"]');
+    await button('Animate').click();
+    await button('Animating').waitFor({state:'visible'});
+    await page.waitForFunction(el=>{
+      const ctx=el.getContext('2d');
+      if(!ctx||!el.width||!el.height)return false;
+      const data=ctx.getImageData(0,0,el.width,el.height).data;
+      for(let i=3;i<data.length;i+=256)if(data[i]>128)return true;
+      return false;
+    },await canvas.elementHandle(),{timeout:16000});
+    const initial=await slider.inputValue();
+    return async i=>{
+      if(i>=4&&i<10)await slider.press('ArrowRight');
+      if(i===11&&await slider.inputValue()===initial)throw Error('抖色阈值未改变');
+      if(i===13)await stage.locator('select').first().selectOption({label:'Noise'});
+      if(i>=16&&i<23)await slider.press('ArrowLeft');
+      if(i===24)await stage.locator('select').nth(1).selectOption({label:'Duotone'});
+    };
+  }
+  if(action==='colours'){
+    await stage.locator('canvas[aria-label*="cycling through hues"]').waitFor({state:'visible'});
+    return async()=>{};
+  }
   if(action==='inline-icon'){
     // This 20px icon moves for less than a second and then rests for
     // several seconds. Sync the first frame to its own next transform.

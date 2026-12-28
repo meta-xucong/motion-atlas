@@ -22,6 +22,7 @@ export function selector(item,view){
   // The snap story positions the button absolutely. Its root has zero height.
   if(item.id==='dnd-draggable-modifiers-snap-modifier-example')return 'body';
   if(item.id==='magic-code-comparison')return '.preview:has(pre)';
+  if(item.id==='ac-dither-shader')return '.preview:has(select):has(canvas[aria-label="Dithered image"])';
   if(['magic-android','magic-iphone'].includes(item.id))return '.preview:has(video)';
   if(item.id==='magic-avatar-circles')return '.preview:has(img[alt^="Avatar"])';
   if(view.startsWith('https://ui.shadcn.com/view/'))return 'body';
@@ -100,7 +101,7 @@ async function prepare(page,row,attempt){
   }
   // Hydrating docs can reset scroll position after the first scrollIntoView.
   const centered=item.sourceId==='ac'&&item.series!=='interactions';
-  if((centered&&attempt>1)||hasEntrance(item.id)||['stateful','navigation-menu','floating-nav','apple-carousel','hero-tabs','sticky-panels','feature-tour','macbook'].includes(siteAction(item.id))||
+  if((centered&&attempt>1)||hasEntrance(item.id)||['stateful','navigation-menu','floating-nav','apple-carousel','hero-tabs','sticky-panels','feature-tour','macbook','waitlist'].includes(siteAction(item.id))||
       item.id==='ac-block-simple-login-with-grid-lines'){
     await page.waitForLoadState('networkidle',{timeout:6500}).catch(()=>{});
     await stage.waitFor({state:'visible'});
@@ -227,7 +228,7 @@ async function film(page,row,stage,clip,attempt,centered,recover){
   // Sparkline updates about every 2.8 seconds. Include two real data changes.
   const action=siteAction(row.item.id);
   const total=action==='sparkline'?82:['shooting-star','inline-icon'].includes(action)?26:
-    ['feature-tour','sticky-panels','hero-tabs','star-field'].includes(action)?60:
+    ['feature-tour','sticky-panels','hero-tabs','star-field','colours'].includes(action)?60:
     ribbon?56:row.item.id==='ac-stateful-button'?74:row.item.sourceId==='cu'?54:34;
   const pending=recover?await stage.evaluateHandle(recoverEntrance,clip):null;
   let begin;
@@ -314,7 +315,7 @@ export async function capture(row,runtime,options){
     const shapes=item.id==='cu-svg-shapes-animated';
     const contrast=/^ac-(background-ripple-effect|block-keyboard-illustration|block-footer-with-big-text)$/.test(item.id);
     const stars=item.id==='ac-shooting-stars'||item.id==='ac-stars-background';
-    const fine=contrast||stars||['sparkline','inline-icon'].includes(siteAction(item.id))||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
+    const fine=contrast||stars||['sparkline','inline-icon','waitlist'].includes(siteAction(item.id))||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
     const dark=shapes||contrast||item.id==='cu-grid-beam'||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
       /^cu-(texture-card|marketing-feature-code)$/.test(item.id)&&attempt>1;
     const viewport=item.id==='motion-components-scroll-zoom-reveal'?{width:1072,height:482}:
@@ -350,6 +351,8 @@ export async function capture(row,runtime,options){
       page.on('popup',p=>p.close().catch(()=>{}));
       if(hasEntrance(item.id)||recover)await page.addInitScript(observeEntrances);
       const {stage,clip,centered}=await prepare(page,row,attempt);
+      if(item.id.startsWith('motion-vgpu-')&&!await page.evaluate(async()=>!!(await navigator.gpu?.requestAdapter())))
+        throw Error('没有可用的 WebGPU 设备');
       if(item.sourceId==='motion'&&item.series==='sections')return await publicTrailer(page,row);
       if(rule.static){
         const still=await page.screenshot({type:'jpeg',quality:95,clip});

@@ -5,6 +5,9 @@ import {allowPageFallback,retryPreviews} from './scripts/preview-sync/retries.mj
 import {chartFiles} from './scripts/preview-sync/storage.mjs';
 import {demoGesture,hasEntrance,pixelCanvasReady,recoverEntrance,waitForPixelCanvas} from './scripts/preview-sync/demo-actions.mjs';
 import {carouselGesture} from './scripts/preview-sync/carousel.mjs';
+import {checkVideoPixels} from './public/assets/preview-health.js';
+import {selector} from './scripts/preview-sync/capture.mjs';
+import {useGraphics} from './scripts/preview-sync/site-actions.mjs';
 
 const ids=new Set([
   'ac-floating-navbar','ac-macbook-scroll','ac-apple-cards-carousel','ac-stars-background',
@@ -102,6 +105,35 @@ test('recover an interrupted source download and failed component checks with th
 const clip={x:0,y:0,width:750,height:620};
 const noop=async()=>{};
 const page={mouse:{move:noop,wheel:noop},waitForTimeout:noop};
+test('VGPU Colours requires an actual cycle of saturated full-frame colours',async()=>{
+  assert.ok(useGraphics('motion-vgpu-colours')&&useGraphics('motion-vgpu-effect'));
+  const sample=async (sequence,id='motion-vgpu-colours')=>{
+    let i=0;
+    const video={videoWidth:10,videoHeight:8,duration:2,paused:true,pause(){},
+      addEventListener(_,fn){queueMicrotask(fn)},removeEventListener(){}};
+    const host={dataset:{preview:id},shadowRoot:{querySelector:()=>video}};
+    const context={drawImage(){},getImageData(){
+      const rgb=sequence[i++%sequence.length];
+      return {data:new Uint8ClampedArray(Array(80).fill([...rgb,255]).flat())};
+    }};
+    try{
+      globalThis.document={createElement:()=>({getContext:()=>context})};
+      return (await checkVideoPixels([],[host]))[0];
+    }finally{delete globalThis.document}
+  };
+  const hues=[[230,10,20],[0,190,45],[20,80,252]];
+  assert.ok((await sample(hues)).hits>=2);
+  assert.equal(await sample(hues.slice(1)),null);
+  assert.equal(await sample([[0,0,0],[255,255,255],[80,80,80]]),null);
+  assert.equal((await sample(hues,'other')).range,0);
+});
+
+test('dither targets the interactive canvas and a changed submit button must never be clicked',async()=>{
+  assert.match(selector({id:'ac-dither-shader'},''),/select.*Dithered image/);
+  const open={evaluate:fn=>fn({type:'submit'}),click:assert.fail};
+  await assert.rejects(demoGesture({url:()=> 'https://ui.aceternity.com/interactions/gooey-waitlist'},
+    {getByRole:()=>open},'waitlist',clip,assert.fail),/展开按钮/);
+});
 test('late entry recovery excludes loaders, offscreen content and disappearing elements',()=>{
   const node={contains:n=>n.active};
   const fade=({active=true,left=60,loading=false,opacity=1}={})=>({

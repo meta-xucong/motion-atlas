@@ -45,7 +45,7 @@ export const siteAction=id=>demoAction(id)||actions.get(id)||
   (/^shadcn-(login|signup)-\d+$/.test(id)?'fields':
    /^shadcn-chart-rad(ar|ial)-/.test(id)?'polar':
    /^shadcn-ai-(plan|queue|reasoning|sources|subagent|test-results|tool)$/.test(id)?'disclose':undefined);
-export const useGraphics=id=>id==='motion-vgpu-camera'||/^cu-(ai-blob-warp|hero-|halo-|prompt-composer|bg-media)/.test(id)||
+export const useGraphics=id=>id.startsWith('motion-vgpu-')||id==='ac-interactions-gooey-waitlist'||/^cu-(ai-blob-warp|hero-|halo-|prompt-composer|bg-media)/.test(id)||
   /^ac-.*(shader|dither|scales|ascii-art|chromatic-image|vortex|canvas|3d-globe|background-boxes|wavy-background|glowing-effect|background-cubes-grid|bento-grid)/.test(id);
 
 // Large demo galleries often have controls in the first section, well above
