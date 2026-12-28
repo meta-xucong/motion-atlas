@@ -9,12 +9,13 @@ import {browserTools,inspector} from './verify.mjs';
 import {capture} from './capture.mjs';
 import {actionFor} from './gestures.mjs';
 import {recordComponent} from './record.mjs';
+import {allowPageFallback,retryPreviews} from './retries.mjs';
 
 const background=process.env.MOTION_PREVIEW_WORKER==='1'&&typeof process.send==='function';
 let stage='checking',nextSpaceCheck=0,snapshot={};
-function notify(state){
+function notify(state,longVideo=false){
   stage=state;
-  if(background&&process.connected)process.send({type:'preview-progress',status:{state,...snapshot}},()=>{});
+  if(background&&process.connected)process.send({type:'preview-progress',longVideo,status:{state,...snapshot}},()=>{});
 }
 if(background){
   // The listening workbench owns this process. An abrupt exit also closes
@@ -45,7 +46,7 @@ const help=[
   '  --refresh     更新工具管理的预览，保留原有定制内容',
   '  --no-capture  仅构建官方组件和库，不录制网页',
   '  --jobs 2      同时处理的官网页数，最多 4',
-  '  --attempts 3  每个请求最多尝试次数，最多 5',
+  '  --attempts 3  每轮请求最多尝试次数，最多 5，设为 1 时关闭尾轮重录',
   '来源 '+Object.keys(sources).join(' ')
 ];
 async function main(){
@@ -102,12 +103,25 @@ async function main(){
   });
   checkpoint();
   if(!todo.length){finish();return}
-  let runtime,check;
+  let runtime,check,recorded=0;
+  async function renewBrowser(pause=0){
+    await check.close();
+    check=null;
+    await runtime.close();
+    runtime=null;
+    if(pause)await sleep(pause);
+    await yieldToWorkbench();
+    runtime=await browserTools(true);
+    check=await inspector(runtime.browser);
+    recorded=0;
+  }
   const waiting=new Map(),reasons=new Map();
-  const issue=(row,why)=>{
+  const issue=(row,why,error)=>{
     const id=row.item.id;
+    if(error?.code==='ENOSPC')throw error;
+    if(error?.permanent)return set(row,'review',why,{permanent:true});
     // Generic page gestures cannot verify the specific action or provide the live version.
-    if(!options.audit&&!options['no-capture']&&!row.rule.sample&&!actionFor(id)&&row.rule.kind!=='page'&&!id.startsWith('au-icon-')&&!['sonner','tailwind'].includes(row.item.sourceId)){
+    if(allowPageFallback(options,report)&&!row.rule.sample&&!actionFor(id)&&row.rule.kind!=='page'&&!id.startsWith('au-icon-')&&!['sonner','tailwind'].includes(row.item.sourceId)){
       waiting.set(id,row);reasons.set(id,why);
     }else set(row,'review',why);
   };
@@ -177,8 +191,14 @@ async function main(){
   }
   // Use the same small bundles for targeted installs and a full first-time setup.
   // Save their results before processing the large icon sets and site queue.
-  const processBatch=async rowsToInstall=>{
+  const captureFailed=(row,error)=>{
+    if(error.code==='ENOSPC')throw error;
+    set(row,'review',message(error),{componentIssue:reasons.get(row.item.id),...(error.permanent?{permanent:true}:{})});
+  };
+  const processBatch=async (rowsToInstall,round=0)=>{
     waiting.clear();
+    const jobs=round?1:options.jobs;
+    const settings=round?{...options,jobs,round}:options;
     for(const row of rowsToInstall)if(row.action==='page')waiting.set(row.item.id,row);
     const build=rowsToInstall.filter(r=>r.action!=='page');
     const groupKey=r=>r.item.sourceId+(r.rule.sample?'-samples':'');
@@ -192,10 +212,10 @@ async function main(){
         if(options.audit)records=group.map(row=>({row}));
         else{
           const {buildComponents}=await import('./native.mjs');
-          records=await buildComponents(group,options,issue);
+          records=await buildComponents(group,settings,issue);
         }
       }catch(error){
-        for(const row of group)issue(row,message(error));
+        for(const row of group)issue(row,message(error),error);
         console.warn(source,message(error));checkpoint();continue;
       }
       const batchSize=background?3:9;
@@ -214,7 +234,7 @@ async function main(){
           }catch(error){row.liveError='本机交互未通过 '+message(error)}
         });
         if(!options.audit&&!options['no-capture']){
-          await parallel(batch,Math.min(options.jobs,2),async entry=>{
+          await parallel(batch,Math.min(jobs,2),async entry=>{
             const {row,record}=entry;
             if(!actionFor(row.item.id)||row.rule.static)return;
             try{
@@ -233,15 +253,20 @@ async function main(){
       }
     }
     const queue=[...waiting.values()];
-    if(queue.length)notify('recording');
+    if(queue.length)notify(round?'recovering':'recording');
     if(queue.length)console.log('准备检查公开演示 '+queue.length+' 项');
-    for(let i=0;i<queue.length;i+=options.jobs){
+    for(let i=0;i<queue.length;i+=jobs){
       await yieldToWorkbench();
+      // Long first-time launches exercise more than a thousand independent
+      // pages. Recycle the isolated browser between completed checkpoints.
+      if(background&&recorded>=120)await renewBrowser();
+      if(background&&queue[i].item.id==='cu-bg-media')notify(stage,true);
       const group=[];
-      await parallel(queue.slice(i,i+options.jobs),options.jobs,async row=>{
-        try{group.push({row,record:await capture(row,runtime,options)})}
-        catch(error){set(row,'review',message(error),{componentIssue:reasons.get(row.item.id)})}
+      await parallel(queue.slice(i,i+jobs),jobs,async row=>{
+        try{group.push({row,record:await capture(row,runtime,settings)})}
+        catch(error){captureFailed(row,error)}
       });
+      recorded+=jobs;
       await accept(group,false);
       // The official video can be unavailable to this browser or have no
       // observable motion. Try the real demo and run the same checks again.
@@ -249,9 +274,9 @@ async function main(){
         if(!record.officialVideo||row.item.series==='sections'||report.entries[row.item.id]?.status!=='review')continue;
         reasons.set(row.item.id,report.entries[row.item.id].reason);
         try{
-          const recorded=await capture(row,runtime,{...options,recordOnly:true});
+          const recorded=await capture(row,runtime,{...settings,recordOnly:true});
           await accept([{row,record:recorded}],false);
-        }catch(error){set(row,'review',message(error),{componentIssue:reasons.get(row.item.id)})}
+        }catch(error){captureFailed(row,error)}
       }
       checkpoint();
     }
@@ -268,6 +293,14 @@ async function main(){
     if(options.audit)await processBatch(todo);
     else for(const batch of new Set(todo.map(installBatch)))
       await processBatch(todo.filter(row=>installBatch(row)===batch));
+    await retryPreviews(todo,options,report,async (queue,round)=>{
+      notify('recovering');
+      checkpoint();
+      console.log('自动重试第 '+report.retries.length+' 轮 · '+queue.length+' 项');
+      await renewBrowser(round===1?1500:5000);
+      for(const batch of new Set(queue.map(installBatch)))
+        await processBatch(queue.filter(row=>installBatch(row)===batch),round);
+    });
     finish();
   }catch(error){
     report.error=message(error);

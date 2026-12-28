@@ -7,7 +7,15 @@
 - 打开[使用指南 → 官网预览](http://127.0.0.1:4174/#guide)。进度按保留和新通过的条目计算，分母不含跳过项。验收完成的卡片自动更新，已打开的预览在关闭后再更新。未通过的保留现有预览或原创示意。
 - 工作台在独立进程里单路录制。可以随时暂停、继续或重试。暂停仅对本次服务生效。关闭网页后服务仍可继续运行。停止服务会中断任务，再启动时复用已通过验收的批次，重做尚未保存的部分。更新代码时保留 `.local-motion/`。
 - 同一目录只能运行一个安装或复验任务。打开第二个独立工作台时会等待已有任务。Codex 会话专用工作台只读取本地预览，不另起采集进程。
-- 后台启动或运行中断时会分别在 1、5、15 分钟后重试。缓存所在磁盘可用空间低于 1 GiB 时会在检查点停止，腾出空间后点「重试」。个别来源超时或验收未通过时，可查看 `.local-motion/sync/background.json` 的 `review` 条目，解决问题后重试。只读进度接口为 `GET /api/preview-sync`。
+- 普通队列跑完后，安装器会自动重试未通过的组件和公开网页演示，通常最多三轮。若网页因连接故障未加载，恢复连接后仍需复验的案例可以补回错过的次数，合计最多六轮。持续离线不会无限循环。每轮重开隔离浏览器，按原计划重建组件、录制和复验。通过的项目不再排队。需要登录或额外授权、永久不可访问的页面不参与重试。已保护的本地预览保持原样。
+- GitHub 固定版本的源码下载中断时会在系统 curl 和 Node 之间切换。文件与完整快照都必须通过预设的 SHA-256 校验才会使用。
+- 流星与星空背景共用一个官网演示。安装器分别录制原站的 SVG 和画布图层，增亮细线以方便在卡片中观看。噪点首屏、带导航栏的背景首屏和文字高亮使用浏览器捕获并重放原站的一次性入场动画。最后一轮也会为未通过的普通 Aceternity 区块检查取景范围内的原生淡入。若无法取得所需图层或原动画，仍需复查。
+- Dither Shader 使用官网交互示例的动画开关、图案和阈值控制。Gooey Waitlist 在断网后只展开并输入示例文字，不提交表单。Motion 的 VGPU 示例在需要录制时检查 WebGPU 适配器，其中整屏换色的 Colours 必须实测到至少三种不同的鲜明色彩和全屏变化。
+- Message Scroller 选用官网 Scroll Status 的预填消息，在断网后用滚轮向下和向上滚动，分别检查列表的实际位移。Background Lines 和 Background With Shooting Stars 两个官网页面共用相似的流星首屏，分别按浅色和深色偏好录制，增强细线对比，并要求流星在取景范围内移动。
+- Apple Cards Carousel 等前三张原图解码且加载模糊滤镜消失后再滚动。Navbar Pill 逐个悬停导航项，环形图从入场开始录制。Paper Plane Send 和 Pixel Prompt Button 只演示悬停，不触发表单提交或复制。
+- 工作台显示「自动重录和复验」时仍在处理。可在 `.local-motion/sync/background.json` 查看 `retries` 中每轮的 ID 与上轮原因。等任务结束后，以 `entries` 里的最终状态为准，仍需处理的项目标为 `review`。只读进度接口为 `GET /api/preview-sync`。
+- 后台每录制 120 个网页就重开隔离浏览器。连续 8 分钟没有录制或重录进展时，工作台会停止自己的录制进程，等待退出后从已验收的位置继续。长视频可等待 25 分钟，依赖和源码下载使用各自的超时设置。
+- 后台进程中断后分别在 1、5、15 分钟后重试。仅新增通过验收的素材会重置连续中断计数。缓存所在磁盘可用空间低于 1 GiB 时会在检查点停止，腾出空间后点「重试」。
 - 使用 `npm start -- --no-sync` 或设置环境变量 `MOTION_PREVIEW_SYNC=off` 关闭本次自动补齐，仍可使用已有本地预览。可用 `MOTION_PREVIEW_IDS=rb-aurora,ac-aurora-background` 或 `MOTION_PREVIEW_SOURCES=rb,ac` 限制启动范围，两者同时设置时取交集。
 
 需要 Codex 核对安装结果时，在项目根目录发送以下指令。
@@ -40,7 +48,7 @@ npm start -- --no-sync
 | 重做指定自动预览 | `npm run setup:local -- --refresh --ids rb-aurora` |
 | 复验已安装的案例 | `npm run audit:local` |
 
-`--dry-run` 仅读取计划。普通补齐按缺口增量执行，官网并发默认 2，范围 1 至 4。临时失败默认最多尝试 3 次，`--attempts` 可设为 1 至 5。一次只运行一个任务。Linux 上 Chromium 若提示缺少系统库，请按终端提示安装。已有兼容环境可设置 `ATLAS_CHROMIUM`、`ATLAS_FFMPEG` 指向对应可执行文件。
+`--dry-run` 仅读取计划。普通补齐按缺口增量执行，官网并发默认 2，范围 1 至 4。每轮临时请求失败默认最多尝试 3 次，`--attempts` 可设为 1 至 5。设为 1 时关闭队列结束后的额外重录。`--audit` 与 `--no-capture` 也不会发起重录。一次只运行一个任务。Linux 上 Chromium 若提示缺少系统库，请按终端提示安装。已有兼容环境可设置 `ATLAS_CHROMIUM`、`ATLAS_FFMPEG` 指向对应可执行文件。
 
 ## 怎样判断全量补齐
 
@@ -106,11 +114,22 @@ npm run audit:local -- --ids rb-hyperspeed,rb-liquid-ether,cu-halo-toast,shadcn-
 
 已有手工适配和个人实拍会优先保留，模式分布可能不同。以前用 `--no-capture` 生成的单独组件会在正常补齐时尝试录制。若缺少 FFmpeg、官网不可达或交互未触发，查看报告中的原因，解决后重跑同一命令。仅下载仓库不会发起录制。安装结果只写入本机，公开仓库不包含官网素材。
 
-录制官网时，独立浏览器会读取 `HTTPS_PROXY` 和 `NO_PROXY`（也支持小写）。仅接受不带账号、密码和路径的 HTTP 或 HTTPS 代理地址。本地预览不使用该代理。大文件下载期间每分钟显示进度。8 个图表示例优先从固定版本逐个获取并校验，遇到限流等问题会尝试完整快照。
+录制官网时，独立浏览器会读取 `HTTPS_PROXY` 和 `NO_PROXY`（也支持小写）。仅接受不带账号、密码和路径的 HTTP 或 HTTPS 代理地址。本地预览不使用该代理。大文件下载期间每分钟显示进度。112 个 Recharts 图表优先按需获取固定版本的示例、共用控件与许可文件，逐个校验。单文件下载失败时再尝试完整快照。
 
 ## 定向复验交互实录
 
-普通启动已包含下列 11 项。更新后保留 `.local-motion/`，重启独立工作台即可重试缺失或过期的自动录制。已有的手工实录和定制组件会保留。需要单独检查时，先暂停后台补齐，在项目根目录运行以下命令。
+轮播组件单独运行 `npm run audit:local -- --sources embla` 可复验全部 27 项。滚轮、拖动、键盘、进度条和无限滚动示例会分别检查对应行为。已有的自动录制如果只有轮播视频，普通启动会重新尝试构建本机组件。用户手工维护的预览仍会保留。
+
+普通启动已包含下列案例。更新后保留 `.local-motion/`，重启独立工作台即可重试缺失或过期的自动录制。已有的手工实录和定制组件会保留。需要单独检查时，先暂停后台补齐，在项目根目录运行以下命令。
+
+笔记本滚动需出现屏幕展开，分层插图需在滚动时同步切换三段导航，折线图需随数据更新。录制器会检查对应的尺寸、高亮状态或路径变化，再验收编码后的实际播放。
+
+```sh
+npm run setup:local -- --ids ac-macbook-scroll,ac-block-multi-level-features-with-illustrations,motion-components-sparkline
+npm run audit:local -- --ids ac-macbook-scroll,ac-block-multi-level-features-with-illustrations,motion-components-sparkline
+```
+
+其余交互实录可用下面的命令单独复验。
 
 ```sh
 npm run setup:local -- --ids ac-link-preview,ac-notch,ac-stateful-button,ac-block-navbar-with-children,ac-block-simple-navbar-with-hover-effects,ac-block-ribbon-gradient-shader,ac-block-collapsible-sidebar,ac-block-stats-for-changelog,cu-grid-beam,motion-vgpu-camera,motion-components-scroll-zoom-reveal

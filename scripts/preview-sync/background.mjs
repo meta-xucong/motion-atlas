@@ -34,8 +34,9 @@ export async function previewRevision(){
   }catch{return ''}
 }
 
-export function createPreviewSync({env=process.env,launch=fork,delay=1200}={}){
-  let child,timer,stopped=false,paused=false,failures=0;
+export function createPreviewSync({env=process.env,launch=fork,delay=1200,
+  idleMs=8*60000,backoff=[60000,300000,900000]}={}){
+  let child,timer,idle,stopped=false,paused=false,failures=0,highWater=0;
   let info={state:'disabled'};
   const status=()=>({...info});
   const args=['--jobs','1'];
@@ -53,7 +54,7 @@ export function createPreviewSync({env=process.env,launch=fork,delay=1200}={}){
     if(stopped||paused)return;
     if(['complete','partial','low-space'].includes(info.state))return;
     if(info.state==='waiting')return schedule('waiting',60000);
-    if(failures<3)return schedule('retrying',[60000,300000,900000][failures++]);
+    if(failures<backoff.length)return schedule('retrying',backoff[failures++]);
     info={...info,state:'failed'};
   }
   function start(){
@@ -67,12 +68,33 @@ export function createPreviewSync({env=process.env,launch=fork,delay=1200}={}){
           MOTION_GRILL_TRANSPORT:'exec',MOTION_DIAGNOSTICS:'off',
           MOTION_BOARD_DIR:'',MOTION_BOARD_INSTANCE:'',CODEX_THREAD_ID:'',MOTION_CODEX_THREAD_ID:''}
       });
+      let stalled=false,force;
       worker.on('message',data=>{
-        if(worker===child&&info.state!=='queued'&&!paused&&!stopped&&data?.type==='preview-progress')info=data.status;
+        if(worker!==child||stalled||info.state==='queued'||paused||stopped||data?.type!=='preview-progress')return;
+        info=data.status;
+        const ready=(info.kept||0)+(info.installed||0);
+        // Count consecutive failures at the same checkpoint. Re-reading
+        // previously verified files must not keep resetting this budget.
+        if(ready>highWater){highWater=ready;failures=0}
+        clearTimeout(idle);
+        if(!['recording','recovering'].includes(info.state))return;
+        // A live but unresponsive browser may never finish closing its page.
+        // Never interrupt package installation or the large source downloads.
+        idle=setTimeout(()=>{
+          if(worker!==child||paused||stopped||info.state==='queued')return;
+          stalled=true;
+          info={...info,state:'retrying'};
+          if(worker.connected)worker.disconnect();
+          force=setTimeout(()=>{if(worker===child)worker.kill()},10000);
+          force.unref();
+        },data.longVideo?Math.max(idleMs,25*60000):idleMs);
+        idle.unref();
       });
       worker.on('error',()=>{}); // A failed launch also emits close.
       const released=()=>{
         if(worker!==child)return;
+        clearTimeout(idle);
+        clearTimeout(force);
         // Resume requested while the old worker was still relinquishing its lock.
         if(!paused&&!stopped&&info.state==='queued'){
           child=null;
@@ -84,7 +106,7 @@ export function createPreviewSync({env=process.env,launch=fork,delay=1200}={}){
       // without a timely close event. It no longer owns the lock at exit.
       // For a normal finish, let the last progress messages drain first.
       worker.once('exit',()=>{
-        if(paused||stopped||info.state==='queued')released();
+        if(stalled||paused||stopped||info.state==='queued')released();
       });
       worker.once('close',released);
     }catch{ended()}
@@ -96,6 +118,7 @@ export function createPreviewSync({env=process.env,launch=fork,delay=1200}={}){
   }
   function disconnect(){
     clearTimeout(timer);
+    clearTimeout(idle);
     if(child?.connected)child.disconnect();
   }
   function control(action){

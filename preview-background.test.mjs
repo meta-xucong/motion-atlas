@@ -9,9 +9,9 @@ import path from 'node:path';
 import {createPreviewSync} from './scripts/preview-sync/background.mjs';
 import {root,plan} from './scripts/preview-sync/plan.mjs';
 
-function harness(t,env={}){
+function harness(t,env={},timing={}){
   const workers=[];
-  const sync=createPreviewSync({env,delay:1,launch(file,args,options){
+  const sync=createPreviewSync({env,delay:1,...timing,launch(file,args,options){
     const worker=Object.assign(new EventEmitter(),{
       connected:true,file,args,options,
       disconnect(){this.connected=false},
@@ -108,6 +108,48 @@ test('busy and failed jobs back off, low disk and review results wait for a retr
     sync.close();
     assert.equal(workers[1].connected,false);
   }
+});
+
+test('a silent recorder is released before resuming, and rereading the same files cannot reset its budget',async t=>{
+  const {sync,workers}=harness(t,{},{idleMs:10,backoff:[1]});
+  sync.enable();
+  await delay(15);
+  workers[0].progress('recording',{installed:5});
+  await delay(30);
+  assert.equal(workers[0].connected,false);
+  assert.equal(sync.status().state,'retrying');
+  workers[0].progress('complete');
+  assert.equal(workers.length,1);
+  workers[0].emit('exit');
+  await delay(15);
+  workers[1].progress('recovering',{kept:5});
+  await delay(30);
+  workers[1].emit('close');
+  assert.equal(sync.status().state,'failed');
+  assert.equal(workers.length,2);
+});
+
+test('newly verified entries reset recovery; installation, long video, pause and completion stay exempt',async t=>{
+  const {sync,workers}=harness(t,{},{idleMs:10,backoff:[1]});
+  sync.enable();await delay(15);
+  workers[0].progress('building');
+  await delay(25);
+  assert.equal(workers[0].connected,true);
+  workers[0].emit('close',1);await delay(15);
+  workers[1].emit('message',{type:'preview-progress',longVideo:true,status:{state:'recording',installed:1}});
+  await delay(25);
+  assert.equal(workers[1].connected,true);
+  workers[1].emit('close',1);await delay(15);
+  workers[2].progress('recovering');
+  sync.control('pause');await delay(20);
+  assert.equal(sync.status().state,'paused');
+  workers[2].emit('exit');
+  sync.control('resume');await delay(15);
+  workers[3].progress('recording');
+  workers[3].progress('complete');
+  await delay(25);
+  assert.equal(workers[3].connected,true);
+  assert.equal(sync.status().state,'complete');
 });
 
 test('the real worker reuses a verified asset after an interrupted run without downloading',async t=>{

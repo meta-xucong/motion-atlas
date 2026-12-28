@@ -112,6 +112,7 @@ export async function checkVideoPixels(peaks,hosts=document.querySelectorAll('[d
     try{
       let first,changed=0,hits=0,range=0;
       const digest=[];
+      const swatches=[];
       const times=new Set([0,.07,.15,.24,.36,.52,.68,.84,.94]);
       if(peaks[i]>0&&peaks[i]<1)times.add(peaks[i]);
       for(const time of times){
@@ -130,6 +131,17 @@ export async function checkVideoPixels(peaks,hosts=document.querySelectorAll('[d
         }
         first??=pixels;range=Math.max(range,max-min,maxR-minR,maxG-minG,maxB-minB);changed=Math.max(changed,delta);
         if(delta>=32)hits++;
+        // VGPU Colours fills the entire viewport with one cycling colour.
+        // An error message or a page going from blank to a still is not a cycle.
+        if(host.dataset.preview==='motion-vgpu-colours'&&
+          Math.max(maxR-minR,maxG-minG,maxB-minB)<24&&Math.max(maxR,maxG,maxB)-Math.min(minR,minG,minB)>64){
+          const rgb=[maxR,maxG,maxB];
+          if(swatches.every(prev=>rgb.some((value,k)=>Math.abs(value-prev[k])>=32)))swatches.push(rgb);
+        }
+      }
+      if(host.dataset.preview==='motion-vgpu-colours'){
+        if(swatches.length<3||changed<canvas.width*canvas.height*.95)return null;
+        range=Math.max(...[0,1,2].map(k=>Math.max(...swatches.map(s=>s[k]))-Math.min(...swatches.map(s=>s[k]))));
       }
       return {changed,hits,range,digest};
     }catch{return null}

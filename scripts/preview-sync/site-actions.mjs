@@ -26,12 +26,14 @@ const actions=new Map([
   ['ac-block-footer-with-big-text','footer'],
   ['ac-block-testimonials-photo-carousel','next'],['ac-block-testimonials-photo-carousel-tall','next'],
   ['ac-block-login-signup-minimal','fields'],['ac-block-login-with-socials-and-email','fields'],
+  ['ac-block-simple-login-with-grid-lines','fields'],
   ['ac-block-premium-auth-split','fields'],['ac-block-registration-form-with-images','fields'],
   ['ac-block-signup-with-guide-lines','fields'],['ac-block-simple-centered-contact-form','fields'],
   ['ac-block-contact-with-dither-image','fields'],
   ['motion-components-mask-wipe','motion-tabs'],['motion-components-page-curtain','motion-tabs'],
   ['motion-components-parallax-layers','motion-scroll'],['motion-components-scroll-spotlight','motion-scroll'],
   ['motion-components-overlay','demo-dialog'],['motion-components-sheet','demo-dialog'],
+  ['shadcn-chart-pie-donut','polar'],
   ['shadcn-button','focus-control'],['shadcn-button-group','focus-control'],
   ['shadcn-field','fields'],['shadcn-input','focus-control'],['shadcn-hover-card','hover-card'],
   ['shadcn-tabs','tab'],['shadcn-toggle-group','tab'],['shadcn-form','fields'],
@@ -44,7 +46,7 @@ export const siteAction=id=>demoAction(id)||actions.get(id)||
   (/^shadcn-(login|signup)-\d+$/.test(id)?'fields':
    /^shadcn-chart-rad(ar|ial)-/.test(id)?'polar':
    /^shadcn-ai-(plan|queue|reasoning|sources|subagent|test-results|tool)$/.test(id)?'disclose':undefined);
-export const useGraphics=id=>id==='motion-vgpu-camera'||/^cu-(ai-blob-warp|hero-|halo-|prompt-composer|bg-media)/.test(id)||
+export const useGraphics=id=>id.startsWith('motion-vgpu-')||id==='ac-interactions-gooey-waitlist'||/^cu-(ai-blob-warp|hero-|halo-|prompt-composer|bg-media)/.test(id)||
   /^ac-.*(shader|dither|scales|ascii-art|chromatic-image|vortex|canvas|3d-globe|background-boxes|wavy-background|glowing-effect|background-cubes-grid|bento-grid)/.test(id);
 
 // Large demo galleries often have controls in the first section, well above

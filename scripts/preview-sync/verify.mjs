@@ -3,6 +3,7 @@ import path from 'node:path';
 import {hash,work} from './plan.mjs';
 import {command,has,load,tools} from './storage.mjs';
 import {difference} from './record.mjs';
+import {carouselGesture,exerciseCarousel} from './carousel.mjs';
 
 export async function browserTools(capture){
   // Do not prune other Playwright installations when preparing a new runtime.
@@ -77,10 +78,17 @@ export async function inspector(browser){
   process.env.MOTION_CODEX_THREAD_ID='unbound';
   process.env.MOTION_DIAGNOSTICS='off';
   const {server,inspectionPreviews,previewPrefix}=await import('../../server.mjs');
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+  await new Promise((resolve,reject)=>{
+    server.once('error',reject);
+    server.listen(0,'127.0.0.1',()=>{server.off('error',reject);resolve()});
+  });
   const url='http://127.0.0.1:'+server.address().port;
-  const page=await browser.newPage({viewport:{width:960,height:624},reducedMotion:'no-preference'});
-  page.setDefaultTimeout(12500);
+  async function newPlayer(timeout=12500){
+    const page=await browser.newPage({viewport:{width:960,height:624},reducedMotion:'no-preference'});
+    page.setDefaultTimeout(timeout);
+    return page;
+  }
+  let page=await newPlayer();
   const jpeg=load('jpeg-js');
   async function inspect(group){
     inspectionPreviews.clear();
@@ -113,10 +121,11 @@ export async function inspector(browser){
     await page.waitForFunction(()=>[...document.querySelectorAll('[data-preview]')].every(el=>el.dataset.mode&&el.dataset.mode!=='loading'),null,{timeout:9500}).catch(()=>{});
     // In a full grid the last decoder can still be starting when the player
     // reports its mode. Measure playback only after it has a decoded frame.
-    await page.waitForFunction(()=>[...document.querySelectorAll('[data-preview]')].every(el=>{
+    const awaitDecoders=()=>page.waitForFunction(()=>[...document.querySelectorAll('[data-preview]')].every(el=>{
       const video=el.shadowRoot?.querySelector('video');
       return !video||video.error||video.readyState>=2&&video.videoWidth&&!video.paused;
     }),null,{timeout:4000}).catch(()=>{});
+    await awaitDecoders();
     await sample();
     const states=()=>page.evaluate(()=>[...document.querySelectorAll('[data-preview]')].map(el=>{
       const video=el.shadowRoot?.querySelector('video');
@@ -137,7 +146,15 @@ export async function inspector(browser){
       const e=(record||row.previous)?.evidence;
       return e?.frames?e.peak/e.frames:0;
     })):[];
+    const gestureErrors=[];
     for(let i=0;i<group.length;i++){
+      const gesture=carouselGesture(group[i].row.item.id);
+      if(gesture&&before[i].mode==='native'&&!group[i].row.previous?.protected){
+        const frame=page.locator('[data-preview]').nth(i).frameLocator('iframe');
+        try{await exerciseCarousel(page,frame,gesture,sample)}
+        catch(error){gestureErrors[i]='轮播交互未通过 '+error.message.slice(0,180)}
+        continue;
+      }
       if(group[i].row.rule.static||measure(frames[i]).moved||before[i].video)continue;
       const x=i%3*tile.width,y=Math.floor(i/3)*tile.height;
       const row=group[i].row;
@@ -164,7 +181,13 @@ export async function inspector(browser){
     if(frames.some((bucket,i)=>!before[i].video&&!group[i].row.rule.static&&!measure(bucket).moved)){
       await page.waitForTimeout(740);await sample();
     }
-    const current=await states();
+    let current=await states();
+    // A sub-second trailer can roll over to frame zero just as the pixel
+    // probe restores playback. Require a decoded frame again after the seek.
+    if(current.some(v=>v.video&&!v.valid)){
+      await awaitDecoders();
+      current=await states();
+    }
     return group.map(({row,record},i)=>{
       const v=current[i],m=measure(frames[i]);
       const mode=record?.mode||row.previous.mode;
@@ -193,21 +216,32 @@ export async function inspector(browser){
       const issue=(!v||v.mode!==mode&&!(v.mode==='adapted'&&mode==='native'))?'预览未挂载或已回退':
         !v.valid||v.paused||v.video&&(!video||playing[i].paused||playing[i].time===before[i].time||playing[i].decoded<=before[i].decoded)?'视频解码或自动播放失败':!m.visible?'画面空白或对比度过低':
         !staticRef&&!m.moved?'未检测到有效变化':'';
-      return {row,record,issue,...m};
+      return {row,record,issue:gestureErrors[i]||issue,...m};
     });
   }
+  async function inspectWithRemount(group){
+    try{return await inspect(group)}catch(error){
+      // A timed-out workbench navigation or screenshot invalidates the whole
+      // sample. Discard it and rerun all checks once, without redownloading.
+      if(error.name!=='TimeoutError'||!browser.isConnected())throw error;
+      await page.close().catch(()=>{});
+      page=await newPlayer(30000);
+      return inspect(group);
+    }
+  }
   async function batch(group){
-    const results=await inspect(group);
+    const results=await inspectWithRemount(group);
     // Retry an isolated remount when multiple decoders or frames compete for
     // resources. Every test, including autoplay and pixel checks, runs again.
     if(group.length>1)for(let i=0;i<results.length;i++){
-      if(results[i].issue)[results[i]]=await inspect([group[i]]);
+      if(results[i].issue)[results[i]]=await inspectWithRemount([group[i]]);
     }
     return results;
   }
   return {batch,base:url+previewPrefix,async close(){
     inspectionPreviews.clear();
     await page.close().catch(()=>{});
-    server.closeAllConnections();server.close();
+    server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));
   }};
 }
