@@ -1,6 +1,9 @@
 // These public demos need a specific control, a stable crop, or a scrollable
 // viewport. Keep this list separate from the library-wide gesture heuristics.
 const actions=new Map([
+  ['shadcn-message-scroller','message-scroll'],
+  ['ac-block-background-with-lines','trail-hero'],
+  ['ac-block-background-with-shooting-stars','trail-hero'],
   ['ac-block-faqs-with-dashed-lines','dashed-faq'],
   ['ac-dither-shader','dither'],
   ['ac-interactions-gooey-waitlist','waitlist'],
@@ -227,6 +230,52 @@ export async function demoGesture(page,stage,action,clip,click){
     await page.mouse.move(x+3,y,{steps:3});
   };
   const button=name=>stage.getByRole('button',{name,exact:true});
+  if(action==='message-scroll'){
+    // The empty chat's reset tooltip can pass a pixel check. Use the site's
+    // prefilled, read-only Scroll Status demo, never its message form.
+    const list=stage.locator('[data-slot="message-scroller-viewport"]');
+    const top=()=>list.evaluate(n=>n.scrollTop);
+    await page.context().setOffline(true);
+    const origin=await top();
+    if(!await list.evaluate(n=>n.scrollHeight-n.clientHeight-n.scrollTop>=420))
+      throw Error('消息列表没有足够的可滚动内容');
+    await move(list);
+    let end;
+    return async i=>{
+      if(i>=4&&i<18)await page.mouse.wheel(0,40);
+      if(i===21){
+        end=await top();
+        if(end-origin<320)throw Error('消息列表未向下滚动');
+      }
+      if(i>=22&&i<31)await page.mouse.wheel(0,-40);
+      if(i===33&&(!Number.isFinite(end)||end-(await top())<160))throw Error('消息列表未向上滚动');
+    };
+  }
+  if(action==='trail-hero'){
+    // The two block URLs share a hero. Follow the real one-pixel SVG
+    // trail across the crop. A pulsing halo alone is not a visible pass.
+    const svg=stage.locator('svg:has(rect[fill="url(#gradient)"])');
+    await svg.evaluate(n=>{
+      const ink=matchMedia('(prefers-color-scheme: dark)').matches?'#69caff':'#4633c4';
+      n.style.filter='drop-shadow(0 0 .5px '+ink+') drop-shadow(0 0 1px '+ink+') drop-shadow(0 0 2px #8b5cf6)';
+    });
+    const meteor=svg.locator('rect[fill="url(#gradient)"]');
+    let initial,moved=false;
+    return async i=>{
+      if(!i)await page.waitForFunction(b=>{
+        const r=document.querySelector('.preview svg rect[fill="url(#gradient)"]')?.getBoundingClientRect();
+        return r&&r.width>8&&r.left>b.x+90&&r.right<b.x+b.width-90&&r.top>b.y+90&&r.bottom<b.y+b.height-90;
+      },clip,{timeout:25000});
+      if(!moved){
+        const b=await meteor.boundingBox({timeout:1500});
+        if(b&&b.x>=clip.x&&b.y>=clip.y&&b.x+b.width<=clip.x+clip.width&&b.y+b.height<=clip.y+clip.height){
+          initial??=b;
+          moved=Math.hypot(b.x-initial.x,b.y-initial.y)>18;
+        }
+        if(i===25&&!moved)throw Error('未捕捉到首屏中的流星移动');
+      }
+    };
+  }
   if(action==='dashed-faq'){
     const first=button('What can AI agents automate?');
     const after=button('Can agents make autonomous decisions?');

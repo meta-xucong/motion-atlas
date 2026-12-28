@@ -22,6 +22,7 @@ export function selector(item,view){
   // The snap story positions the button absolutely. Its root has zero height.
   if(item.id==='dnd-draggable-modifiers-snap-modifier-example')return 'body';
   if(item.id==='magic-code-comparison')return '.preview:has(pre)';
+  if(item.id==='shadcn-message-scroller')return '.preview:has([data-slot="card-title"]:text-is("Scroll Status")):has([data-slot="message-scroller-viewport"])';
   if(item.id==='ac-dither-shader')return '.preview:has(select):has(canvas[aria-label="Dithered image"])';
   if(['magic-android','magic-iphone'].includes(item.id))return '.preview:has(video)';
   if(item.id==='magic-avatar-circles')return '.preview:has(img[alt^="Avatar"])';
@@ -314,9 +315,10 @@ export async function capture(row,runtime,options){
     const full=selector(item,rule.view)==='body'||item.sourceId==='dnd';
     const shapes=item.id==='cu-svg-shapes-animated';
     const contrast=/^ac-(background-ripple-effect|block-keyboard-illustration|block-footer-with-big-text)$/.test(item.id);
-    const stars=item.id==='ac-shooting-stars'||item.id==='ac-stars-background';
+    const heroTrail=siteAction(item.id)==='trail-hero';
+    const stars=heroTrail||item.id==='ac-shooting-stars'||item.id==='ac-stars-background';
     const fine=contrast||stars||['sparkline','inline-icon','waitlist'].includes(siteAction(item.id))||/^cu-(texture-button|fluted-glass|marketing-feature-code|grid-beam)$/.test(item.id)||['ac-hover-border-gradient','ac-stateful-button','ac-block-simple-navbar-with-hover-effects'].includes(item.id);
-    const dark=shapes||contrast||item.id==='cu-grid-beam'||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
+    const dark=shapes||contrast||item.id==='ac-block-background-with-shooting-stars'||item.id==='cu-grid-beam'||/^shadcn-(button|button-group|input|item|table|toggle-group|pagination|ai-confirmation)$/.test(item.id)||
       /^cu-(texture-card|marketing-feature-code)$/.test(item.id)&&attempt>1;
     const viewport=item.id==='motion-components-scroll-zoom-reveal'?{width:1072,height:482}:
       siteAction(item.id)==='nav-hero'?{width:1680,height:1160}:
@@ -373,7 +375,8 @@ export async function capture(row,runtime,options){
       }
       await command(encoder,['-loglevel','error','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0',
         '-an','-threads','2','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v',encoder.includes('ffmpeg-1011')?'libvpx':'libvpx-vp9','-b:v','1600k','-deadline','realtime','-cpu-used','6','-pix_fmt','yuv420p',tmp],{input:Buffer.concat(frames),timeout:30000});
-      const note=stars?'官网实录 · 分层展示 · 细线增亮':
+      const note=heroTrail?'官网实录 · 两款背景共用流星首屏 · 细线增亮':
+        stars?'官网实录 · 分层展示 · 细线增亮':
         item.id==='ac-background-ripple-effect'?'官网组件实录 · 高对比度配色':'官网公开演示实录 · 静音循环';
       return {mode:'reel',file:storeAsset(fs.readFileSync(tmp),'webm'),note};
     }finally{clearTimeout(timer);await close();if(fs.existsSync(tmp))fs.unlinkSync(tmp)}

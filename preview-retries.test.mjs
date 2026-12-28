@@ -123,6 +123,36 @@ test('recover an interrupted source download and failed component checks with th
 const clip={x:0,y:0,width:750,height:620};
 const noop=async()=>{};
 const page={mouse:{move:noop,wheel:noop},waitForTimeout:noop};
+test('message scroller requires both directions inside the populated viewport, with no clicks',async()=>{
+  const list={scrollHeight:2000,clientHeight:400,scrollTop:0};
+  let offline=false;
+  const browser={...page,context:()=>({setOffline:value=>{offline=value}})};
+  const stage={locator:selector=>{
+    assert.equal(selector,'[data-slot="message-scroller-viewport"]');
+    return {evaluate:fn=>fn(list),boundingBox:async()=>({x:10,y:10,width:350,height:400})};
+  }};
+  const step=await demoGesture(browser,stage,'message-scroll',clip,assert.fail);
+  assert.ok(offline);
+  await assert.rejects(step(21),/未向下/);
+  list.scrollTop=560;
+  await step(21);
+  await assert.rejects(step(33),/未向上/);
+  list.scrollTop=200;
+  await step(33);
+  list.scrollHeight=list.clientHeight;
+  await assert.rejects(demoGesture(browser,stage,'message-scroll',clip,assert.fail),/可滚动/);
+});
+test('a pulsing halo or a meteor outside the hero crop is not a moving trail',async()=>{
+  let x=120;
+  const stage={locator:()=>({evaluate:noop,locator:()=>({boundingBox:async()=>({x,y:160,width:18,height:18})})})};
+  const step=await demoGesture({...page,waitForFunction:noop},stage,'trail-hero',clip,assert.fail);
+  await step(0);
+  await assert.rejects(step(25),/流星/);
+  x=-100;
+  await assert.rejects(step(25),/流星/);
+  x=220;
+  await step(25);
+});
 test('FAQ expansion requires relative movement of the rows, not document scroll',async()=>{
   let offset=0,expanded=false;
   const stage={getByRole:(_,opts)=>({boundingBox:async()=>({x:50,y:offset+(opts.name.startsWith('What')?100:expanded?300:230),width:500,height:36})})};
