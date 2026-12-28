@@ -1,6 +1,7 @@
 // These public demos need a specific control, a stable crop, or a scrollable
 // viewport. Keep this list separate from the library-wide gesture heuristics.
 const actions=new Map([
+  ['ac-block-faqs-with-dashed-lines','dashed-faq'],
   ['ac-dither-shader','dither'],
   ['ac-interactions-gooey-waitlist','waitlist'],
   ['motion-vgpu-colours','colours'],
@@ -95,6 +96,16 @@ export async function waitForPixelCanvas(stage){
 }
 
 export async function focusArea(stage,action){
+  if(action==='dashed-faq'){
+    // Keep the clicked rows in a fixed crop. The stage below them grows
+    // when the answer opens, so its midpoint is not a stable reference.
+    const first=stage.getByRole('button',{name:'What can AI agents automate?',exact:true});
+    await first.evaluate(n=>window.scrollBy({top:n.getBoundingClientRect().top-275,behavior:'instant'}));
+    await stage.page().waitForTimeout(380);
+    const b=await first.boundingBox();
+    if(!b||b.y<232||b.y>320)throw Error('FAQ 取景未稳定');
+    return {x:b.x-42,y:b.y-110,width:b.width+84,height:500};
+  }
   if(action==='dither'){
     const b=await stage.locator('canvas[aria-label="Dithered image"]').boundingBox();
     if(!b||b.width<260||b.height<150)throw Error('抖色示例未就绪');
@@ -216,6 +227,16 @@ export async function demoGesture(page,stage,action,clip,click){
     await page.mouse.move(x+3,y,{steps:3});
   };
   const button=name=>stage.getByRole('button',{name,exact:true});
+  if(action==='dashed-faq'){
+    const first=button('What can AI agents automate?');
+    const after=button('Can agents make autonomous decisions?');
+    const gap=async()=>(await after.boundingBox()).y-(await first.boundingBox()).y;
+    const start=await gap();
+    return async i=>{
+      if(i===6)await click(await center(first));
+      if(i===30&&await gap()<start+18)throw Error('FAQ 答案未展开');
+    };
+  }
   if(action==='waitlist'){
     const open=button('Join the waitlist');
     // Only the non-submit expander in this public demo may be clicked. The

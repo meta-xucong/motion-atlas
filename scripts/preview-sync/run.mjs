@@ -296,7 +296,7 @@ async function main(){
     await retryPreviews(todo,options,report,async (queue,round)=>{
       notify('recovering');
       checkpoint();
-      console.log('自动重试第 '+round+' 轮 · '+queue.length+' 项');
+      console.log('自动重试第 '+report.retries.length+' 轮 · '+queue.length+' 项');
       await renewBrowser(round===1?1500:5000);
       for(const batch of new Set(queue.map(installBatch)))
         await processBatch(queue.filter(row=>installBatch(row)===batch),round);

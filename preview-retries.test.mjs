@@ -55,6 +55,24 @@ test('retries honor scope, protection, authorization and budget, leaving persist
   assert.equal(report.entries[d].status,'review');
 });
 
+test('a restored connection earns the missed recording passes, without an endless offline loop',async()=>{
+  const rows=plan({ids,limit:4}),[recovered,offline,normal,oneMiss]=list(rows);
+  const lost=failure('page.goto: net::ERR_CONNECTION_RESET at https://ui.aceternity.com/');
+  const report={entries:{[recovered]:lost,[offline]:lost,[normal]:failure('static'),[oneMiss]:lost}};
+  const calls=[];
+  await retryPreviews(rows,{attempts:3},report,async (batch,pass)=>{
+    calls.push([list(batch),pass]);
+    report.entries[oneMiss]=failure('decoder');
+    if(calls.length===2)report.entries[recovered]=failure('page.goto: net::ERR_PROXY_CONNECTION_FAILED');
+    if(calls.length===3)report.entries[recovered]=failure('取景时页面发生偏移');
+    if(calls.length===6)report.entries[recovered]={status:'installed'};
+  });
+  assert.deepEqual(calls,[[list(rows),1],[list(rows),2],[list(rows),3],[[recovered,oneMiss],1],[[recovered],2],[[recovered],3]]);
+  assert.deepEqual(report.retries.map(x=>x.round),[1,2,3,4,5,6]);
+  assert.equal(report.entries[recovered].status,'installed');
+  assert.equal(report.entries[offline].status,'review');
+});
+
 test('no extra browser or re-recording for audit, no-capture, single attempt or completed queues',async()=>{
   const rows=plan({ids});
   for(const options of [{audit:true},{'no-capture':true},{attempts:1},{}]){
@@ -105,6 +123,17 @@ test('recover an interrupted source download and failed component checks with th
 const clip={x:0,y:0,width:750,height:620};
 const noop=async()=>{};
 const page={mouse:{move:noop,wheel:noop},waitForTimeout:noop};
+test('FAQ expansion requires relative movement of the rows, not document scroll',async()=>{
+  let offset=0,expanded=false;
+  const stage={getByRole:(_,opts)=>({boundingBox:async()=>({x:50,y:offset+(opts.name.startsWith('What')?100:expanded?300:230),width:500,height:36})})};
+  let clicks=0;
+  const step=await demoGesture(page,stage,'dashed-faq',clip,async()=>{clicks++});
+  await step(6);assert.equal(clicks,1);
+  offset=50;
+  await assert.rejects(step(30),/未展开/);
+  expanded=true;
+  await step(30);
+});
 test('VGPU Colours requires an actual cycle of saturated full-frame colours',async()=>{
   assert.ok(useGraphics('motion-vgpu-colours')&&useGraphics('motion-vgpu-effect'));
   const sample=async (sequence,id='motion-vgpu-colours')=>{
